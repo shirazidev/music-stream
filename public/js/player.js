@@ -14,6 +14,12 @@ document.addEventListener('DOMContentLoaded', () => {
   let syncPollInterval = null;
   let currentTrackKey = null;
   let isStartingStream = false;
+  let pendingSoftSeekMs = null;
+
+  const SOFT_SYNC_DRIFT_MS = 1800;
+  const HARD_SYNC_DRIFT_MS = 7000;
+  const MAX_SOFT_SEEK_MS = 2200;
+  const MIN_BUFFER_AHEAD_SECONDS = 8;
 
   audio.volume = volumeSlider.value / 100;
 
@@ -55,7 +61,64 @@ document.addEventListener('DOMContentLoaded', () => {
       })
       .finally(() => {
         isStartingStream = false;
+        pendingSoftSeekMs = null;
       });
+  }
+
+  function getBufferedAheadSeconds() {
+    if (!audio.buffered || audio.buffered.length === 0) {
+      return 0;
+    }
+
+    const currentTime = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+
+    for (let index = 0; index < audio.buffered.length; index += 1) {
+      const start = audio.buffered.start(index);
+      const end = audio.buffered.end(index);
+
+      if (currentTime >= start && currentTime <= end) {
+        return Math.max(0, end - currentTime);
+      }
+    }
+
+    return 0;
+  }
+
+  function canSoftSync(targetSeconds) {
+    if (!audio.seekable || audio.seekable.length === 0) {
+      return false;
+    }
+
+    const bufferAheadSeconds = getBufferedAheadSeconds();
+    if (bufferAheadSeconds < MIN_BUFFER_AHEAD_SECONDS) {
+      return false;
+    }
+
+    for (let index = 0; index < audio.seekable.length; index += 1) {
+      const start = audio.seekable.start(index);
+      const end = audio.seekable.end(index);
+
+      if (targetSeconds >= start && targetSeconds <= end) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  function applySoftSync(serverElapsedMs) {
+    const targetSeconds = Math.max(0, serverElapsedMs / 1000);
+    const currentSeconds = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+    const seekDeltaMs = Math.abs(targetSeconds - currentSeconds) * 1000;
+
+    if (seekDeltaMs > MAX_SOFT_SEEK_MS || !canSoftSync(targetSeconds)) {
+      return false;
+    }
+
+    pendingSoftSeekMs = serverElapsedMs;
+    audio.currentTime = targetSeconds;
+    status.textContent = 'Fine-tuning sync...';
+    return true;
   }
 
   function showPlaying() {
@@ -93,6 +156,13 @@ document.addEventListener('DOMContentLoaded', () => {
   audio.addEventListener('playing', () => {
     showPlaying();
     startSyncPolling();
+  });
+
+  audio.addEventListener('seeked', () => {
+    if (pendingSoftSeekMs !== null) {
+      status.textContent = 'Sync adjusted smoothly';
+      pendingSoftSeekMs = null;
+    }
   });
 
   audio.addEventListener('pause', () => {
@@ -134,9 +204,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (audio.readyState >= 2 && Number.isFinite(audio.currentTime)) {
         const driftMs = Math.abs(audio.currentTime * 1000 - serverElapsedMs);
-        if (driftMs > 2500) {
+        if (driftMs >= HARD_SYNC_DRIFT_MS) {
           startStream(nextTrackKey);
           status.textContent = 'Re-syncing live playback...';
+          return;
+        }
+
+        if (driftMs >= SOFT_SYNC_DRIFT_MS && applySoftSync(serverElapsedMs)) {
+          return;
         }
       }
     } catch {
