@@ -6,7 +6,25 @@ import { PlaylistService } from '../services/playlist.service';
 describe('StreamController', () => {
   let controller: StreamController;
   let s3Service: Partial<S3Service>;
-  let playlistService: PlaylistService;
+  let playlistService: Partial<PlaylistService>;
+
+  const playbackState = {
+    currentTrack: {
+      key: 'music/track1.mp3',
+      name: 'Track 1',
+      size: 1024,
+      lastModified: new Date('2024-01-01T00:00:00.000Z'),
+      metadata: {
+        artist: 'Artist 1',
+        album: 'Album 1',
+        durationMs: 120000,
+      },
+    },
+    trackStartedAt: new Date('2024-01-01T00:00:00.000Z'),
+    elapsedMs: 15000,
+    durationMs: 120000,
+    progress: 0.125,
+  };
 
   beforeEach(async () => {
     s3Service = {
@@ -15,16 +33,27 @@ describe('StreamController', () => {
       onModuleInit: async () => {},
     } as Partial<S3Service>;
 
+    playlistService = {
+      getCurrentTrack: () => null,
+      getPlaybackState: jest.fn(() => ({
+        currentTrack: null,
+        trackStartedAt: new Date('2024-01-01T00:00:00.000Z'),
+        elapsedMs: 0,
+        durationMs: null,
+        progress: null,
+      })),
+      getByteOffsetForElapsedMs: () => 0,
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       controllers: [StreamController],
       providers: [
         { provide: S3Service, useValue: s3Service },
-        PlaylistService,
+        { provide: PlaylistService, useValue: playlistService },
       ],
     }).compile();
 
     controller = module.get<StreamController>(StreamController);
-    playlistService = module.get<PlaylistService>(PlaylistService);
   });
 
   it('should be defined', () => {
@@ -45,6 +74,40 @@ describe('StreamController', () => {
       const result = controller.getCurrentTrack();
       expect(result.status).toBe('idle');
       expect(result.track).toBeNull();
+    });
+
+    it('should include metadata when a track is playing', () => {
+      (playlistService.getPlaybackState as jest.Mock).mockReturnValue(playbackState);
+
+      const result = controller.getCurrentTrack();
+
+      expect(result.status).toBe('playing');
+      expect(result.track).toMatchObject({
+        key: 'music/track1.mp3',
+        name: 'Track 1',
+        metadata: {
+          artist: 'Artist 1',
+          album: 'Album 1',
+          durationMs: 120000,
+        },
+      });
+      expect(result.durationMs).toBe(120000);
+      expect(result.elapsedMs).toBe(15000);
+    });
+  });
+
+  describe('getPlaybackState', () => {
+    it('should expose sync data and metadata for listeners', () => {
+      (playlistService.getPlaybackState as jest.Mock).mockReturnValue(playbackState);
+
+      const result = controller.getPlaybackState();
+
+      expect(result.status).toBe('playing');
+      expect(result.streamUrl).toContain('/stream?track=music%2Ftrack1.mp3');
+      expect(result.track.metadata).toEqual(playbackState.currentTrack.metadata);
+      expect(result.durationMs).toBe(120000);
+      expect(result.elapsedMs).toBe(15000);
+      expect(result.serverTime).toBeDefined();
     });
   });
 });

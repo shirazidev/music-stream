@@ -24,76 +24,109 @@ export class StreamController {
 
   @Get('/stream')
   async stream(@Req() req: Request, @Res() res: Response): Promise<void> {
+    const syncState = this.playlistService.getPlaybackState();
+    const currentTrack = syncState.currentTrack;
+
+    if (!currentTrack) {
+      this.logger.warn('No tracks available for streaming');
+      res.status(503).json({ status: 'idle', message: 'No tracks available' });
+      return;
+    }
+
     res.set({
       'Content-Type': 'audio/mpeg',
       'Transfer-Encoding': 'chunked',
       'Cache-Control': 'no-cache, no-store',
       Connection: 'keep-alive',
+      'X-Track-Start-Time': syncState.trackStartedAt.toISOString(),
+      'X-Track-Key': currentTrack.key,
     });
 
-    const streamNextTrack = async (): Promise<void> => {
-      if (res.writableEnded || res.destroyed) {
-        return;
-      }
+    this.logger.log(`Client joined stream for: ${currentTrack.name}`);
 
-      const track = this.playlistService.getNextTrack();
-      if (!track) {
-        this.logger.warn('No tracks available for streaming');
-        res.end();
-        return;
-      }
+    try {
+      const startedAt = syncState.trackStartedAt.getTime();
+      const elapsedMs = Math.max(0, Date.now() - startedAt);
+      const rangeStart = this.playlistService.getByteOffsetForElapsedMs(elapsedMs);
+      const s3Stream: Readable = await this.s3Service.getTrackStream(
+        currentTrack.key,
+        rangeStart,
+      );
 
-      this.logger.log(`Streaming: ${track.name}`);
-
-      try {
-        const s3Stream: Readable = await this.s3Service.getTrackStream(
-          track.key,
-        );
-
-        s3Stream.on('error', (err) => {
-          this.logger.error(
-            `S3 stream error on "${track.name}", skipping`,
-            err.message,
-          );
-          s3Stream.destroy();
-          streamNextTrack();
-        });
-
-        s3Stream.on('end', () => {
-          this.logger.log(`Finished: ${track.name}`);
-          streamNextTrack();
-        });
-
-        s3Stream.pipe(res, { end: false });
-      } catch (err: any) {
+      s3Stream.on('error', (err) => {
         this.logger.error(
-          `Failed to get stream for "${track.name}", skipping`,
+          `S3 stream error on "${currentTrack.name}"`,
           err.message,
         );
-        streamNextTrack();
+        if (!res.writableEnded && !res.destroyed) {
+          res.end();
+        }
+      });
+
+      req.on('close', () => {
+        this.logger.log('Client disconnected from stream');
+        s3Stream.destroy();
+      });
+
+      s3Stream.pipe(res);
+    } catch (err: any) {
+      this.logger.error(
+        `Failed to get stream for "${currentTrack.name}"`,
+        err.message,
+      );
+      if (!res.headersSent) {
+        res.status(500).json({ status: 'error', message: 'Unable to stream track' });
+        return;
       }
-    };
-
-    req.on('close', () => {
-      this.logger.log('Client disconnected from stream');
-    });
-
-    await streamNextTrack();
+      res.end();
+    }
   }
 
   @Get('/current-track')
   getCurrentTrack() {
-    const track = this.playlistService.getCurrentTrack();
-    if (!track) {
+    const state = this.playlistService.getPlaybackState();
+    if (!state.currentTrack) {
       return { status: 'idle', track: null };
     }
+
     return {
       status: 'playing',
       track: {
-        name: track.name,
-        key: track.key,
-        size: track.size,
-        lastModified: track.lastModified,
+        name: state.currentTrack.name,
+        key: state.currentTrack.key,
+        size: state.currentTrack.size,
+        lastModified: state.currentTrack.lastModified,
+        metadata: state.currentTrack.metadata,
+      },
+      startedAt: state.trackStartedAt.toISOString(),
+      serverTime: new Date().toISOString(),
+      elapsedMs: state.elapsedMs,
+      durationMs: state.durationMs,
+      progress: state.progress,
+    };
+  }
+
+  @Get('/playback-state')
+  getPlaybackState() {
+    const state = this.playlistService.getPlaybackState();
+    if (!state.currentTrack) {
+      return { status: 'idle', track: null };
+    }
+
+    return {
+      status: 'playing',
+      serverTime: new Date().toISOString(),
+      startedAt: state.trackStartedAt.toISOString(),
+      elapsedMs: state.elapsedMs,
+      durationMs: state.durationMs,
+      progress: state.progress,
+      streamUrl: `/stream?track=${encodeURIComponent(state.currentTrack.key)}`,
+      track: {
+        key: state.currentTrack.key,
+        name: state.currentTrack.name,
+        size: state.currentTrack.size,
+        lastModified: state.currentTrack.lastModified,
+        metadata: state.currentTrack.metadata,
       },
     };
   }
