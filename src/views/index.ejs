@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Music Radio</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="container">
+    <div class="player-card">
+      <div class="radio-icon">
+        <div class="wave wave-1"></div>
+        <div class="wave wave-2"></div>
+        <div class="wave wave-3"></div>
+      </div>
+
+      <h1 class="title">Live Music Radio By Shirazidev</h1>
+      <p class="subtitle"><%= trackCount %> tracks available</p>
+
+      <div class="track-display">
+        <span class="track-label">Now Playing</span>
+        <span class="track-name" id="trackName"><%= currentTrack %></span>
+      </div>
+
+      <audio id="audioPlayer" crossorigin="anonymous"></audio>
+
+      <div class="controls">
+        <button id="playBtn" class="btn btn-play" title="Play">
+          <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor">
+            <polygon points="5,3 19,12 5,21" />
+          </svg>
+        </button>
+        <button id="pauseBtn" class="btn btn-pause hidden" title="Pause">
+          <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor">
+            <rect x="5" y="3" width="4" height="18" />
+            <rect x="15" y="3" width="4" height="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="volume-control">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" class="vol-icon">
+          <path d="M3 9v6h4l5 5V4L7 9H3z"/>
+        </svg>
+        <input type="range" id="volumeSlider" min="0" max="100" value="75" class="slider" />
+        <span id="volumeValue" class="vol-value">75%</span>
+      </div>
+
+      <div class="status" id="status">Ready to play</div>
+    </div>
+  </div>
+
+  <script src="/js/player.js"></script>
+</body>
+</html>
