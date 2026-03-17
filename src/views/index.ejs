@@ -21,6 +21,13 @@
       <div class="track-display">
         <span class="track-label">Now Playing</span>
         <span class="track-name" id="trackName"><%= currentTrack %></span>
+        <div class="track-metadata" id="trackMetadata">
+          <span id="trackArtist">Unknown artist</span>
+          <span class="metadata-separator">•</span>
+          <span id="trackAlbum">Unknown album</span>
+          <span class="metadata-separator">•</span>
+          <span id="trackDuration">--:--</span>
+        </div>
       </div>
 
       <audio id="audioPlayer" crossorigin="anonymous"></audio>

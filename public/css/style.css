@@ -101,6 +101,21 @@ body {
   text-overflow: ellipsis;
 }
 
+.track-metadata {
+  margin-top: 10px;
+  font-size: 0.8rem;
+  color: #b7b7c9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.metadata-separator {
+  color: rgba(255, 255, 255, 0.35);
+}
+
 .controls {
   margin-bottom: 24px;
 }

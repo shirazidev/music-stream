@@ -1,15 +1,37 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { S3Service, S3Track } from './s3.service';
 
+interface PlaybackState {
+  currentTrack: S3Track | null;
+  trackStartedAt: Date;
+  elapsedMs: number;
+  durationMs: number | null;
+  progress: number | null;
+}
+
 @Injectable()
-export class PlaylistService {
+export class PlaylistService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PlaylistService.name);
   private shuffledPlaylist: S3Track[] = [];
   private currentIndex = 0;
   private currentTrack: S3Track | null = null;
   private lastPlayedKey: string | null = null;
+  private trackStartedAt: Date | null = null;
+  private trackTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly assumedBitrateKbps = 128;
 
   constructor(private readonly s3Service: S3Service) {}
+
+  onModuleInit(): void {
+    this.ensurePlaybackStarted();
+  }
+
+  onModuleDestroy(): void {
+    if (this.trackTimer) {
+      clearTimeout(this.trackTimer);
+      this.trackTimer = null;
+    }
+  }
 
   private shuffle(tracks: S3Track[]): S3Track[] {
     const shuffled = [...tracks];
@@ -45,10 +67,32 @@ export class PlaylistService {
     this.currentIndex = 0;
   }
 
-  getNextTrack(): S3Track | null {
+  private getEstimatedDurationMs(track: S3Track): number {
+    if (track.metadata?.durationMs && track.metadata.durationMs > 0) {
+      return track.metadata.durationMs;
+    }
+
+    const bytesPerSecond = (this.assumedBitrateKbps * 1000) / 8;
+    return Math.max(1000, Math.round((track.size / bytesPerSecond) * 1000));
+  }
+
+  private scheduleNextTrack(track: S3Track): void {
+    if (this.trackTimer) {
+      clearTimeout(this.trackTimer);
+    }
+
+    const durationMs = this.getEstimatedDurationMs(track);
+    this.trackTimer = setTimeout(() => {
+      this.advanceToNextTrack();
+    }, durationMs);
+  }
+
+  private advanceToNextTrack(): S3Track | null {
     const tracks = this.s3Service.getTracks();
     if (tracks.length === 0) {
       this.logger.warn('No tracks available');
+      this.currentTrack = null;
+      this.trackStartedAt = null;
       return null;
     }
 
@@ -60,6 +104,8 @@ export class PlaylistService {
     }
 
     if (this.shuffledPlaylist.length === 0) {
+      this.currentTrack = null;
+      this.trackStartedAt = null;
       return null;
     }
 
@@ -67,11 +113,60 @@ export class PlaylistService {
     this.currentIndex++;
     this.currentTrack = track;
     this.lastPlayedKey = track.key;
-    this.logger.log(`Next track: ${track.name}`);
+    this.trackStartedAt = new Date();
+    this.scheduleNextTrack(track);
+    this.logger.log(`Now playing: ${track.name}`);
     return track;
   }
 
+  ensurePlaybackStarted(): void {
+    if (this.currentTrack) {
+      return;
+    }
+
+    this.advanceToNextTrack();
+  }
+
+  getNextTrack(): S3Track | null {
+    return this.advanceToNextTrack();
+  }
+
   getCurrentTrack(): S3Track | null {
+    this.ensurePlaybackStarted();
     return this.currentTrack;
+  }
+
+  getPlaybackState(): PlaybackState {
+    this.ensurePlaybackStarted();
+
+    const elapsedMs = this.trackStartedAt
+      ? Math.max(0, Date.now() - this.trackStartedAt.getTime())
+      : 0;
+    const durationMs = this.currentTrack
+      ? this.getEstimatedDurationMs(this.currentTrack)
+      : null;
+
+    return {
+      currentTrack: this.currentTrack,
+      trackStartedAt: this.trackStartedAt ?? new Date(),
+      elapsedMs,
+      durationMs,
+      progress: durationMs ? Math.min(elapsedMs / durationMs, 1) : null,
+    };
+  }
+
+  getByteOffsetForElapsedMs(elapsedMs: number): number {
+    const track = this.getCurrentTrack();
+    if (!track) {
+      return 0;
+    }
+
+    const durationMs = this.getEstimatedDurationMs(track);
+    if (durationMs <= 0) {
+      return 0;
+    }
+
+    const ratio = Math.min(Math.max(elapsedMs / durationMs, 0), 0.99);
+    return Math.floor(track.size * ratio);
   }
 }

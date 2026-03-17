@@ -3,11 +3,19 @@ import { ListObjectsV2Command, GetObjectCommand } from '@aws-sdk/client-s3';
 import { s3Client, s3Config } from '../config/s3.config';
 import { Readable } from 'stream';
 
+export interface S3TrackMetadata {
+  title: string;
+  artist: string | null;
+  album: string | null;
+  durationMs: number | null;
+}
+
 export interface S3Track {
   key: string;
   name: string;
   size: number;
   lastModified: Date;
+  metadata: S3TrackMetadata;
 }
 
 @Injectable()
@@ -20,7 +28,7 @@ export class S3Service implements OnModuleInit {
   async onModuleInit(): Promise<void> {
     try {
       await this.refreshTrackList();
-    } catch (error) {
+    } catch (error: any) {
       this.logger.error('Initial track list load failed — server will retry in background', error.message || error);
     }
 
@@ -29,6 +37,28 @@ export class S3Service implements OnModuleInit {
         this.logger.error('Failed to refresh track list', err),
       );
     }, this.refreshIntervalMs);
+  }
+
+  private buildMetadataFromKey(key: string): S3TrackMetadata {
+    const rawName = key.split('/').pop() || key;
+    const baseName = rawName.replace(/\.mp3$/i, '');
+    const parts = baseName.split(' - ').map((part) => part.trim()).filter(Boolean);
+
+    if (parts.length >= 2) {
+      return {
+        artist: parts[0],
+        title: parts.slice(1).join(' - '),
+        album: null,
+        durationMs: null,
+      };
+    }
+
+    return {
+      artist: null,
+      title: baseName,
+      album: null,
+      durationMs: null,
+    };
   }
 
   async refreshTrackList(): Promise<void> {
@@ -53,12 +83,13 @@ export class S3Service implements OnModuleInit {
               obj.Size &&
               obj.Size > 0
             ) {
-              const name = obj.Key.split('/').pop() || obj.Key;
+              const metadata = this.buildMetadataFromKey(obj.Key);
               tracks.push({
                 key: obj.Key,
-                name: name.replace(/\.mp3$/i, ''),
+                name: metadata.title,
                 size: obj.Size,
                 lastModified: obj.LastModified || new Date(),
+                metadata,
               });
             }
           }
@@ -82,10 +113,11 @@ export class S3Service implements OnModuleInit {
     return this.cachedTracks.length;
   }
 
-  async getTrackStream(key: string): Promise<Readable> {
+  async getTrackStream(key: string, startByte = 0): Promise<Readable> {
     const command = new GetObjectCommand({
       Bucket: s3Config.bucketName,
       Key: key,
+      Range: startByte > 0 ? `bytes=${startByte}-` : undefined,
     });
 
     const response = await s3Client.send(command);

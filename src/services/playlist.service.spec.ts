@@ -32,8 +32,10 @@ describe('PlaylistService', () => {
     expect(service).toBeDefined();
   });
 
-  it('should return null for current track initially', () => {
-    expect(service.getCurrentTrack()).toBeNull();
+  it('should auto-start playback when current track is requested', () => {
+    const track = service.getCurrentTrack();
+    expect(track).not.toBeNull();
+    expect(mockTracks.map((item) => item.key)).toContain(track!.key);
   });
 
   it('should return a track from getNextTrack', () => {
