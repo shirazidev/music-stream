@@ -22,7 +22,8 @@ export class PlaylistService implements OnModuleInit, OnModuleDestroy {
 
   constructor(private readonly s3Service: S3Service) {}
 
-  onModuleInit(): void {
+  async onModuleInit(): Promise<void> {
+    await this.s3Service.refreshTrackList();
     this.ensurePlaybackStarted();
   }
 
