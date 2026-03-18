@@ -17,6 +17,7 @@ export class StreamController {
   @Get('/')
   getHomePage(@Res() res: Response): void {
     const currentTrack = this.playlistService.getCurrentTrack();
+
     res.render('index', {
       currentTrack: currentTrack ? currentTrack.name : null,
       trackCount: this.s3Service.getTrackCount(),
@@ -25,117 +26,143 @@ export class StreamController {
   }
 
   /**
-   * Audio stream endpoint
-   * Streams current track starting from proper byte offset based on elapsed time
+   * Audio streaming endpoint
+   * Supports HTTP Range for proper browser playback
    */
   @Get('/stream')
   async stream(@Req() req: Request, @Res() res: Response): Promise<void> {
-    const syncState = this.playlistService.getPlaybackState();
-    const currentTrack = syncState.currentTrack;
+    const state = this.playlistService.getPlaybackState();
+    const track = state.currentTrack;
 
-    if (!currentTrack) {
-      this.logger.warn('No tracks available for streaming');
+    if (!track) {
+      this.logger.warn('No tracks available');
       res.status(503).json({ status: 'idle', message: 'No tracks available' });
       return;
     }
 
-    res.set({
-      'Content-Type': 'audio/mpeg',
-      // ❌ حذف Transfer-Encoding: chunked برای پخش صحیح رسانه‌ها
-      'Cache-Control': 'no-cache, no-store',
-      Connection: 'keep-alive',
-      'X-Track-Start-Time': syncState.trackStartedAt.toISOString(),
-      'X-Track-Key': currentTrack.key,
-    });
+    const range = req.headers.range;
+    const fileSize = track.size;
 
-    this.logger.log(`Client joined stream for: ${currentTrack.name}`);
+    let start = 0;
+    let end = fileSize - 1;
+
+    if (range) {
+      const match = /bytes=(\d+)-(\d*)/.exec(range);
+
+      if (match) {
+        start = parseInt(match[1], 10);
+        if (match[2]) {
+          end = parseInt(match[2], 10);
+        }
+      }
+
+      if (start >= fileSize || end >= fileSize) {
+        res.status(416).set({
+          'Content-Range': `bytes */${fileSize}`,
+        });
+        res.end();
+        return;
+      }
+    }
+
+    const chunkSize = end - start + 1;
+
+    this.logger.log(
+      `Streaming "${track.name}" bytes ${start}-${end} (${chunkSize})`,
+    );
 
     try {
-      const startedAt = syncState.trackStartedAt.getTime();
-      const elapsedMs = Math.max(0, Date.now() - startedAt);
-      const rangeStart = this.playlistService.getByteOffsetForElapsedMs(elapsedMs);
       const s3Stream: Readable = await this.s3Service.getTrackStream(
-        currentTrack.key,
-        rangeStart,
+        track.key,
+        start,
+        end,
       );
 
-      // ✅ وقتی فایل تمام شد، پاسخ را ببند تا کلاینت متوجه پایان ترک شود
-      s3Stream.on('end', () => {
-        this.logger.log(`Stream finished for: ${currentTrack.name}`);
-        if (!res.writableEnded && !res.destroyed) {
-          res.end();
-        }
-      });
+      const headers: Record<string, any> = {
+        'Content-Type': 'audio/mpeg',
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': 'no-cache, no-store',
+        'X-Track-Key': track.key,
+        'X-Track-Start-Time': state.trackStartedAt.toISOString(),
+      };
+
+      if (range) {
+        headers['Content-Range'] = `bytes ${start}-${end}/${fileSize}`;
+        headers['Content-Length'] = chunkSize;
+
+        res.writeHead(206, headers);
+      } else {
+        headers['Content-Length'] = fileSize;
+        res.writeHead(200, headers);
+      }
 
       s3Stream.on('error', (err) => {
-        this.logger.error(
-          `S3 stream error on "${currentTrack.name}"`,
-          err.message,
-        );
-        if (!res.writableEnded && !res.destroyed) {
-          res.end();
-        }
+        this.logger.error(`S3 stream error: ${err.message}`);
+        if (!res.writableEnded) res.end();
       });
 
       req.on('close', () => {
-        this.logger.log('Client disconnected from stream');
+        this.logger.log('Client disconnected');
         s3Stream.destroy();
       });
 
       s3Stream.pipe(res);
     } catch (err: any) {
-      this.logger.error(
-        `Failed to get stream for "${currentTrack.name}"`,
-        err.message,
-      );
+      this.logger.error(`Stream failed: ${err.message}`);
+
       if (!res.headersSent) {
-        res.status(500).json({ status: 'error', message: 'Unable to stream track' });
-        return;
+        res.status(500).json({
+          status: 'error',
+          message: 'Unable to stream track',
+        });
+      } else {
+        res.end();
       }
-      res.end();
     }
   }
 
   /**
-   * Track info endpoint
+   * Current track endpoint
    */
   @Get('/current-track')
   getCurrentTrack() {
     const state = this.playlistService.getPlaybackState();
+
     if (!state.currentTrack) {
       return { status: 'idle', track: null };
     }
 
     return {
       status: 'playing',
+      serverTimeMs: Date.now(),
+      startedAt: state.trackStartedAt.toISOString(),
+      elapsedMs: state.elapsedMs,
+      durationMs: state.durationMs,
+      progress: state.progress,
       track: {
-        name: state.currentTrack.name,
         key: state.currentTrack.key,
+        name: state.currentTrack.name,
         size: state.currentTrack.size,
         lastModified: state.currentTrack.lastModified,
         metadata: state.currentTrack.metadata,
       },
-      startedAt: state.trackStartedAt.toISOString(),
-      serverTimeMs: Date.now(), // ✅ کلید عددی برای sync دقیق
-      elapsedMs: state.elapsedMs,
-      durationMs: state.durationMs,
-      progress: state.progress,
     };
   }
 
   /**
-   * Playback state — main sync endpoint
+   * Main playback sync endpoint
    */
   @Get('/playback-state')
   getPlaybackState() {
     const state = this.playlistService.getPlaybackState();
+
     if (!state.currentTrack) {
       return { status: 'idle', track: null };
     }
 
     return {
       status: 'playing',
-      serverTimeMs: Date.now(), // ✅ اضافه شد — برای drift اصلاح دقیق‌تر
+      serverTimeMs: Date.now(),
       startedAt: state.trackStartedAt.toISOString(),
       elapsedMs: state.elapsedMs,
       durationMs: state.durationMs,
@@ -158,7 +185,7 @@ export class StreamController {
       uptime: process.uptime(),
       trackCount: this.s3Service.getTrackCount(),
       timestamp: new Date().toISOString(),
-      serverTimeMs: Date.now(), // برای سازگاری با سینک کلاینت
+      serverTimeMs: Date.now(),
     };
   }
 }
