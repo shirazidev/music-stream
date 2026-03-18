@@ -4,7 +4,7 @@ import { s3Client, s3Config } from '../config/s3.config';
 import { Readable } from 'stream';
 
 export interface S3TrackMetadata {
-  title: string;
+  title: string | null;
   artist: string | null;
   album: string | null;
   durationMs: number | null;
@@ -61,6 +61,83 @@ export class S3Service implements OnModuleInit {
     };
   }
 
+  private parseID3Tag(buffer: Buffer): S3TrackMetadata | null {
+    try {
+      if (buffer.length < 10 || buffer.toString('ascii', 0, 3) !== 'ID3') {
+        return null;
+      }
+
+      const size = this.decodeSynchsafeInteger(buffer.slice(6, 10));
+      const tagEnd = 10 + size;
+
+      if (buffer.length < tagEnd) return null;
+
+      let artist: string | null = null;
+      let title: string | null = null;
+      let album: string | null = null;
+
+      for (let offset = 10; offset < tagEnd - 10; offset += 4) {
+        const frameId = buffer.toString('ascii', offset, offset + 3);
+        const frameSize = this.decodeSynchsafeInteger(buffer.slice(offset + 4, offset + 8));
+        const frameData = buffer.slice(offset + 8, offset + 8 + frameSize);
+
+        if (frameId === 'TPE1') artist = frameData.toString('utf8').trim();
+        else if (frameId === 'TIT2') title = frameData.toString('utf8').trim();
+        else if (frameId === 'TALB') album = frameData.toString('utf8').trim();
+      }
+
+      return {
+        artist: artist || null,
+        title: title || null,
+        album: album || null,
+        durationMs: null,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private decodeSynchsafeInteger(buffer: Buffer): number {
+    let result = 0;
+    for (let i = 0; i < buffer.length; i++) {
+      result = (result << 7) | buffer[i];
+    }
+    return result;
+  }
+
+  async fetchTrackMetadata(key: string, size: number): Promise<S3TrackMetadata> {
+    const command = new GetObjectCommand({
+      Bucket: s3Config.bucketName,
+      Key: key,
+      Range: `bytes=0-${Math.min(50000, size - 1)}`,
+    });
+
+    try {
+      const response = await s3Client.send(command);
+      if (!response.Body) {
+        return this.buildMetadataFromKey(key);
+      }
+
+      const chunks: Buffer[] = [];
+      for await (const chunk of response.Body as any) {
+        chunks.push(Buffer.from(chunk));
+      }
+      const buffer = Buffer.concat(chunks);
+
+      const id3Metadata = this.parseID3Tag(buffer);
+      if (id3Metadata && (id3Metadata.title || id3Metadata.artist)) {
+        return {
+          ...id3Metadata,
+          album: id3Metadata.album || null,
+        };
+      }
+
+      return this.buildMetadataFromKey(key);
+    } catch {
+      return this.buildMetadataFromKey(key);
+    }
+  }
+
   async refreshTrackList(): Promise<void> {
     try {
       const tracks: S3Track[] = [];
@@ -83,10 +160,10 @@ export class S3Service implements OnModuleInit {
               obj.Size &&
               obj.Size > 0
             ) {
-              const metadata = this.buildMetadataFromKey(obj.Key);
+              const metadata = await this.fetchTrackMetadata(obj.Key, obj.Size);
               tracks.push({
                 key: obj.Key,
-                name: metadata.title,
+                name: metadata.title || 'Unknown Track',
                 size: obj.Size,
                 lastModified: obj.LastModified || new Date(),
                 metadata,
