@@ -51,6 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function startStream(trackKey) {
     isConnected = false;
+    // اضافه کردن timestamp برای جلوگیری از cache مرورگر در هنگام سوییچ
     audio.src = `/stream?track=${encodeURIComponent(trackKey)}&t=${Date.now()}`;
     audio.load();
     audio.play().catch(() => {
@@ -97,16 +98,18 @@ document.addEventListener('DOMContentLoaded', () => {
   audio.addEventListener('pause', () => {
     showPaused();
     if (!userPaused && !audio.ended) {
-      // stream dropped involuntarily (not a natural end) — reconnect
       isConnected = false;
       stopSyncPolling();
       setTimeout(() => syncPlaybackState(true), 1500);
     }
   });
 
+  // ✅ FIX: مدیریت پایان ترک برای جلوگیری از Loop
   audio.addEventListener('ended', () => {
-    // track finished naturally — immediately fetch and play the next one
     isConnected = false;
+    audio.src = ''; // تخلیه بافر برای جلوگیری از تکرار لحظه‌ای
+    audio.load();
+    status.textContent = 'Loading next track...';
     syncPlaybackState(true);
   });
 
@@ -127,7 +130,6 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       updateMetadata(data.track, data.durationMs);
-
       updateMediaSession(data.track, data.durationMs);
 
       if (userPaused && !forceRestart) {
@@ -148,7 +150,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function startSyncPolling() {
     stopSyncPolling();
-    syncPollInterval = setInterval(syncPlaybackState, 5000);
+    // ✅ کاهش زمان پولینگ به ۲ ثانیه برای سینک سریع‌تر در رادیو
+    syncPollInterval = setInterval(syncPlaybackState, 2000);
   }
 
   function stopSyncPolling() {

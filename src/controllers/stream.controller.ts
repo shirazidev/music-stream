@@ -55,6 +55,14 @@ export class StreamController {
         rangeStart,
       );
 
+      // ✅ FIX: وقتی فایل تمام شد، پاسخ را ببند تا کلاینت متوجه پایان ترک شود
+      s3Stream.on('end', () => {
+        this.logger.log(`Stream finished for: ${currentTrack.name}`);
+        if (!res.writableEnded && !res.destroyed) {
+          res.end();
+        }
+      });
+
       s3Stream.on('error', (err) => {
         this.logger.error(
           `S3 stream error on "${currentTrack.name}"`,
