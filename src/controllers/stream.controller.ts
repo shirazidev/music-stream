@@ -16,6 +16,9 @@ export class StreamController {
 
   @Get('/')
   getHomePage(@Res() res: Response): void {
+    // sync track timing before responding
+    this.playlistService.syncTrackTime();
+
     const currentTrack = this.playlistService.getCurrentTrack();
 
     res.render('index', {
@@ -27,10 +30,13 @@ export class StreamController {
 
   /**
    * Audio streaming endpoint
-   * Supports HTTP Range for proper browser playback
    */
   @Get('/stream')
   async stream(@Req() req: Request, @Res() res: Response): Promise<void> {
+
+    // ensure server time is correct
+    this.playlistService.syncTrackTime();
+
     const state = this.playlistService.getPlaybackState();
     const track = state.currentTrack;
 
@@ -72,8 +78,9 @@ export class StreamController {
     );
 
     try {
-      // فقط عدد شروع را بده به S3Service
-      const s3Stream: Readable = await this.s3Service.getTrackStream(track.key, start);
+
+      const s3Stream: Readable =
+        await this.s3Service.getTrackStream(track.key, start);
 
       const headers: Record<string, any> = {
         'Content-Type': 'audio/mpeg',
@@ -81,6 +88,7 @@ export class StreamController {
         'Cache-Control': 'no-cache, no-store',
         'X-Track-Key': track.key,
         'X-Track-Start-Time': state.trackStartedAt.toISOString(),
+        'X-Server-Time': Date.now(),
       };
 
       if (range) {
@@ -103,8 +111,11 @@ export class StreamController {
       });
 
       s3Stream.pipe(res);
+
     } catch (err: any) {
+
       this.logger.error(`Stream failed: ${err.message}`);
+
       if (!res.headersSent) {
         res.status(500).json({
           status: 'error',
@@ -121,6 +132,9 @@ export class StreamController {
    */
   @Get('/current-track')
   getCurrentTrack() {
+
+    this.playlistService.syncTrackTime();
+
     const state = this.playlistService.getPlaybackState();
 
     if (!state.currentTrack) {
@@ -149,6 +163,9 @@ export class StreamController {
    */
   @Get('/playback-state')
   getPlaybackState() {
+
+    this.playlistService.syncTrackTime();
+
     const state = this.playlistService.getPlaybackState();
 
     if (!state.currentTrack) {

@@ -156,6 +156,27 @@ export class PlaylistService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  /**
+   * Synchronize playback timing using server time.
+   * If current track has finished, immediately advance to next.
+   */
+  syncTrackTime(): void {
+    if (!this.currentTrack || !this.trackStartedAt) {
+      this.ensurePlaybackStarted();
+      return;
+    }
+
+    const elapsedMs = Date.now() - this.trackStartedAt.getTime();
+    const durationMs = this.getEstimatedDurationMs(this.currentTrack);
+
+    if (elapsedMs >= durationMs) {
+      this.logger.verbose(
+        `Track "${this.currentTrack.name}" ended (${elapsedMs} ≥ ${durationMs}) → advancing...`,
+      );
+      this.advanceToNextTrack();
+    }
+  }
+
   getByteOffsetForElapsedMs(elapsedMs: number): number {
     const track = this.getCurrentTrack();
     if (!track) {
