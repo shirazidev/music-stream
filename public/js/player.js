@@ -1,221 +1,224 @@
 document.addEventListener('DOMContentLoaded', () => {
-  const audio = document.getElementById('audioPlayer')
+  const audio = document.getElementById('audioPlayer');
 
-  const playBtn = document.getElementById('playBtn')
-  const pauseBtn = document.getElementById('pauseBtn')
-  const waveformCanvas = document.getElementById('waveformCanvas')
+  const playBtn = document.getElementById('playBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const waveformCanvas = document.getElementById('waveformCanvas');
 
-  const volumeSlider = document.getElementById('volumeSlider')
-  const volumeValue = document.getElementById('volumeValue')
+  const volumeSlider = document.getElementById('volumeSlider');
+  const volumeValue = document.getElementById('volumeValue');
 
-  const trackName = document.getElementById('trackName')
-  const trackArtist = document.getElementById('trackArtist')
-  const trackAlbum = document.getElementById('trackAlbum')
-  const trackDuration = document.getElementById('trackDuration')
+  const trackName = document.getElementById('trackName');
+  const trackArtist = document.getElementById('trackArtist');
+  const trackAlbum = document.getElementById('trackAlbum');
+  const trackDuration = document.getElementById('trackDuration');
 
-  const progressFill = document.getElementById('progressFill')
-  const currentTimeEl = document.getElementById('currentTime')
-  const totalTimeEl = document.getElementById('totalTime')
+  const progressFill = document.getElementById('progressFill');
+  const currentTimeEl = document.getElementById('currentTime');
+  const totalTimeEl = document.getElementById('totalTime');
 
-  const status = document.getElementById('status')
-  const playerCard = document.querySelector('.player-card')
+  const status = document.getElementById('status');
+  const playerCard = document.querySelector('.player-card');
 
-  let currentTrackKey = null
-  let userPaused = false
-  let waveformData = null
-  let lastServerState = null
+  let currentTrackKey = null;
+  let userPaused = false;
+  let waveformData = null;
+  let lastServerState = null;
 
-  audio.volume = volumeSlider.value / 100
+  audio.volume = volumeSlider.value / 100;
 
   /* ------------------ utils ------------------ */
 
   const formatTime = (ms) => {
-    if (!ms || ms < 0) return '0:00'
-    const s = Math.floor(ms / 1000)
-    return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`
-  }
+    if (!ms || ms < 0) return '0:00';
+    const s = Math.floor(ms / 1000);
+    return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
+  };
 
   const getRealDurationMs = (fallbackMs) =>
-    !isNaN(audio.duration) && audio.duration > 0 ? audio.duration * 1000 : fallbackMs || 0
+    !isNaN(audio.duration) && audio.duration > 0 ? audio.duration * 1000 : fallbackMs || 0;
 
   /* ------------------ waveform rendering ------------------ */
 
   const drawWaveform = (arr) => {
-    if (!waveformCanvas) return
-    const ctx = waveformCanvas.getContext('2d')
-    const { width, height } = waveformCanvas
-    ctx.clearRect(0, 0, width, height)
-    const mid = height / 2
-    ctx.fillStyle = '#4cc2ff'
+    if (!waveformCanvas) return;
+    const ctx = waveformCanvas.getContext('2d');
+    const { width, height } = waveformCanvas;
+    ctx.clearRect(0, 0, width, height);
+    const mid = height / 2;
+    ctx.fillStyle = '#4cc2ff';
     for (let i = 0; i < arr.length; i++) {
-      const x = (i / arr.length) * width
-      const h = arr[i] * (mid / 255)
-      ctx.fillRect(x, mid - h, 1, h * 2)
+      const x = (i / arr.length) * width;
+      const h = arr[i] * (mid / 255);
+      ctx.fillRect(x, mid - h, 1, h * 2);
     }
-  }
+  };
 
   const updateWaveProgress = () => {
-    if (!waveformCanvas || !waveformData || !audio.duration) return
-    const ctx = waveformCanvas.getContext('2d')
-    const w = waveformCanvas.width
-    const h = waveformCanvas.height
-    const progress = audio.currentTime / audio.duration
-    ctx.fillStyle = 'rgba(255,255,255,0.15)'
-    ctx.fillRect(progress * w, 0, w, h)
-  }
+    if (!waveformCanvas || !waveformData || !audio.duration) return;
+    const ctx = waveformCanvas.getContext('2d');
+    const w = waveformCanvas.width;
+    const h = waveformCanvas.height;
+    const progress = audio.currentTime / audio.duration;
+    ctx.fillStyle = 'rgba(255,255,255,0.15)';
+    ctx.fillRect(progress * w, 0, w, h);
+  };
 
   waveformCanvas?.addEventListener('click', (e) => {
-    if (!audio.duration) return
-    const rect = waveformCanvas.getBoundingClientRect()
-    const ratio = (e.clientX - rect.left) / rect.width
-    audio.currentTime = ratio * audio.duration
-  })
+    if (!audio.duration) return;
+    const rect = waveformCanvas.getBoundingClientRect();
+    const ratio = (e.clientX - rect.left) / rect.width;
+    audio.currentTime = ratio * audio.duration;
+  });
 
   /* ------------------ ui/meta ------------------ */
 
   const updateMetadata = (track) => {
-    const meta = track?.metadata ?? {}
-    trackName.textContent = track?.name || 'No track'
-    trackArtist.textContent = meta.artist || 'Unknown'
-    trackAlbum.textContent = meta.album || 'Unknown'
-  }
+    const meta = track?.metadata ?? {};
+    trackName.textContent = track?.name || 'No track';
+    trackArtist.textContent = meta.artist || 'Unknown';
+    trackAlbum.textContent = meta.album || 'Unknown';
+  };
 
   const updateProgress = () => {
-    const elapsed = audio.currentTime * 1000
-    const duration = getRealDurationMs(lastServerState?.durationMs)
+    const elapsed = audio.currentTime * 1000;
+    const duration = getRealDurationMs(lastServerState?.durationMs);
 
-    if (!duration) return
+    if (!duration) return;
 
-    progressFill.style.width = `${(elapsed / duration) * 100}%`
-    currentTimeEl.textContent = formatTime(elapsed)
-    totalTimeEl.textContent = formatTime(duration)
-    trackDuration.textContent = formatTime(duration)
+    progressFill.style.width = `${(elapsed / duration) * 100}%`;
+    currentTimeEl.textContent = formatTime(elapsed);
+    totalTimeEl.textContent = formatTime(duration);
+    trackDuration.textContent = formatTime(duration);
 
-    updateWaveProgress()
-  }
+    updateWaveProgress();
+  };
 
   const showPlaying = () => {
-    playBtn.classList.add('hidden')
-    pauseBtn.classList.remove('hidden')
-    playerCard.classList.add('playing')
-    status.textContent = 'Playing'
-  }
+    playBtn.classList.add('hidden');
+    pauseBtn.classList.remove('hidden');
+    playerCard.classList.add('playing');
+    status.textContent = 'Playing';
+  };
 
   const showPaused = () => {
-    pauseBtn.classList.add('hidden')
-    playBtn.classList.remove('hidden')
-    playerCard.classList.remove('playing')
-    status.textContent = 'Paused'
-  }
+    pauseBtn.classList.add('hidden');
+    playBtn.classList.remove('hidden');
+    playerCard.classList.remove('playing');
+    status.textContent = 'Paused';
+  };
 
   /* ------------------ events ------------------ */
 
   playBtn.addEventListener('click', () => {
-    userPaused = false
-    audio.play()
-  })
+    userPaused = false;
+    audio.play();
+  });
 
   pauseBtn.addEventListener('click', () => {
-    userPaused = true
-    audio.pause()
-  })
+    userPaused = true;
+    audio.pause();
+  });
 
   volumeSlider.addEventListener('input', () => {
-    audio.volume = volumeSlider.value / 100
-    volumeValue.textContent = `${volumeSlider.value}%`
-  })
+    audio.volume = volumeSlider.value / 100;
+    volumeValue.textContent = `${volumeSlider.value}%`;
+  });
 
-  audio.addEventListener('timeupdate', updateProgress)
-  audio.addEventListener('playing', showPlaying)
-  audio.addEventListener('pause', showPaused)
+  audio.addEventListener('timeupdate', updateProgress);
+  audio.addEventListener('playing', showPlaying);
+  audio.addEventListener('pause', showPaused);
 
-  /* جلوگیری از loop بافر */
+  /* ------------------ جلوگیری از loops ------------------ */
+
   audio.addEventListener('ended', () => {
-    status.textContent = 'Next track...'
-    audio.pause()
-    audio.src = ''
-    audio.load()
-    syncPlaybackState(true)
-  })
+    console.log('Track ended, waiting for server...');
+    status.textContent = 'Waiting for next track...';
 
-  /* ------------------ stream logic ------------------ */
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+
+    // ناپدید کردن لوپ و توقف
+  });
+
+  /* ------------------ استریم کردن ------------------ */
 
   function startStream(track) {
     const streamUrl =
       track.hlsUrl ||
-      `/stream?track=${encodeURIComponent(track.key)}&t=${Date.now()}`
+      `/stream?track=${encodeURIComponent(track.key)}&t=${Date.now()}`;
 
     if (window.Hls && Hls.isSupported() && streamUrl.endsWith('.m3u8')) {
-      const hls = new Hls({ enableWorker: true })
-      hls.loadSource(streamUrl)
-      hls.attachMedia(audio)
+      const hls = new Hls({ enableWorker: true });
+      hls.loadSource(streamUrl);
+      hls.attachMedia(audio);
     } else {
-      audio.src = streamUrl
-      audio.load()
+      audio.src = streamUrl;
+      audio.load();
     }
 
-    audio.play().catch(() => (status.textContent = 'Click play to start'))
+    audio.play().catch(() => (status.textContent = 'Click play to start'));
   }
 
-  /* ------------------ sync correction ------------------ */
+  /* ------------------ هم‌ترازی با سرور ------------------ */
 
   function applyServerSync(data) {
-    if (!data.serverTimeMs) return
+    if (!data.serverTimeMs) return;
 
-    const clientNow = Date.now()
-    const offset = clientNow - data.serverTimeMs
+    const clientNow = Date.now();
+    const offset = clientNow - data.serverTimeMs;
 
-    const expectedPositionMs = data.elapsedMs + offset
-    const expectedPositionSec = expectedPositionMs / 1000
+    const expectedPositionMs = data.elapsedMs + offset;
+    const expectedPositionSec = expectedPositionMs / 1000;
 
     if (
       !isNaN(expectedPositionSec) &&
       Math.abs(audio.currentTime - expectedPositionSec) > 0.35
     ) {
-      audio.currentTime = expectedPositionSec
+      audio.currentTime = expectedPositionSec;
     }
   }
 
-  /* ------------------ sync playback ------------------ */
+  /* ------------------ sync اتوماتیک ------------------ */
 
-  async function syncPlaybackState(forceRestart = false) {
+  async function syncPlaybackState() {
     try {
-      const res = await fetch('/playback-state', { cache: 'no-store' })
-      const data = await res.json()
+      const res = await fetch('/playback-state', { cache: 'no-store' });
+      const data = await res.json();
 
-      if (!data.track) return
+      if (!data.track) return;
 
-      lastServerState = data
+      lastServerState = data;
 
-      updateMetadata(data.track)
+      updateMetadata(data.track);
 
-      const trackChanged = currentTrackKey !== data.track.key
-      currentTrackKey = data.track.key
+      const trackChanged = currentTrackKey !== data.track.key;
+      currentTrackKey = data.track.key;
 
-      if (trackChanged || forceRestart) {
-        startStream(data.track)
-
+      // شروع استریم فقط اگر ترک تغییر کرده باشد
+      if (trackChanged) {
+        startStream(data.track);
         try {
-          const wf = await fetch(`/cdn/${data.track.key}/waveform.json`)
-          const json = wf.ok ? await wf.json() : null
-
+          const wf = await fetch(`/cdn/${data.track.key}/waveform.json`);
+          const json = wf.ok ? await wf.json() : null;
           if (json?.data) {
-            waveformData = json.data
-            drawWaveform(json.data)
+            waveformData = json.data;
+            drawWaveform(json.data);
           }
         } catch {}
       }
 
-      applyServerSync(data)
+      // هم‌ترازی با سرور
+      applyServerSync(data);
     } catch (err) {
-      status.textContent = 'Sync error'
-      console.error(err)
+      status.textContent = 'Sync error';
+      console.error(err);
     }
   }
 
-  /* poll برای sync */
+  /* ------------------ polling برای sync ------------------ */
 
-  setInterval(syncPlaybackState, 2000)
-
-  syncPlaybackState()
-})
+  setInterval(syncPlaybackState, 2000);
+  syncPlaybackState();
+});
