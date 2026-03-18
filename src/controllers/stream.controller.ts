@@ -72,10 +72,12 @@ export class StreamController {
     );
 
     try {
+      // ✅ بساز Range در قالب رشته
+      const rangeHeader = `bytes=${start}-${end}`;
+
       const s3Stream: Readable = await this.s3Service.getTrackStream(
         track.key,
-        start,
-        end,
+        rangeHeader,
       );
 
       const headers: Record<string, any> = {
