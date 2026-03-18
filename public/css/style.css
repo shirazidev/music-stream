@@ -304,3 +304,34 @@ body {
   color: #383848;
   font-variant-numeric: tabular-nums;
 }
+
+
+.progress-container{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin-top:10px;
+  width:100%;
+}
+
+.progress-bar{
+  flex:1;
+  height:6px;
+  background:#2a2a2a;
+  border-radius:6px;
+  overflow:hidden;
+}
+
+.progress-fill{
+  width:0%;
+  height:100%;
+  background:linear-gradient(90deg,#00c6ff,#0072ff);
+  transition:width 0.2s linear;
+}
+
+.time{
+  font-size:12px;
+  color:#aaa;
+  min-width:40px;
+  text-align:center;
+}
