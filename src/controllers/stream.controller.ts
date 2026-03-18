@@ -24,6 +24,10 @@ export class StreamController {
     });
   }
 
+  /**
+   * Audio stream endpoint
+   * Streams current track starting from proper byte offset based on elapsed time
+   */
   @Get('/stream')
   async stream(@Req() req: Request, @Res() res: Response): Promise<void> {
     const syncState = this.playlistService.getPlaybackState();
@@ -37,7 +41,7 @@ export class StreamController {
 
     res.set({
       'Content-Type': 'audio/mpeg',
-      'Transfer-Encoding': 'chunked',
+      // ❌ حذف Transfer-Encoding: chunked برای پخش صحیح رسانه‌ها
       'Cache-Control': 'no-cache, no-store',
       Connection: 'keep-alive',
       'X-Track-Start-Time': syncState.trackStartedAt.toISOString(),
@@ -55,7 +59,7 @@ export class StreamController {
         rangeStart,
       );
 
-      // ✅ FIX: وقتی فایل تمام شد، پاسخ را ببند تا کلاینت متوجه پایان ترک شود
+      // ✅ وقتی فایل تمام شد، پاسخ را ببند تا کلاینت متوجه پایان ترک شود
       s3Stream.on('end', () => {
         this.logger.log(`Stream finished for: ${currentTrack.name}`);
         if (!res.writableEnded && !res.destroyed) {
@@ -92,6 +96,9 @@ export class StreamController {
     }
   }
 
+  /**
+   * Track info endpoint
+   */
   @Get('/current-track')
   getCurrentTrack() {
     const state = this.playlistService.getPlaybackState();
@@ -109,13 +116,16 @@ export class StreamController {
         metadata: state.currentTrack.metadata,
       },
       startedAt: state.trackStartedAt.toISOString(),
-      serverTime: new Date().toISOString(),
+      serverTimeMs: Date.now(), // ✅ کلید عددی برای sync دقیق
       elapsedMs: state.elapsedMs,
       durationMs: state.durationMs,
       progress: state.progress,
     };
   }
 
+  /**
+   * Playback state — main sync endpoint
+   */
   @Get('/playback-state')
   getPlaybackState() {
     const state = this.playlistService.getPlaybackState();
@@ -125,7 +135,7 @@ export class StreamController {
 
     return {
       status: 'playing',
-      serverTime: new Date().toISOString(),
+      serverTimeMs: Date.now(), // ✅ اضافه شد — برای drift اصلاح دقیق‌تر
       startedAt: state.trackStartedAt.toISOString(),
       elapsedMs: state.elapsedMs,
       durationMs: state.durationMs,
@@ -148,6 +158,7 @@ export class StreamController {
       uptime: process.uptime(),
       trackCount: this.s3Service.getTrackCount(),
       timestamp: new Date().toISOString(),
+      serverTimeMs: Date.now(), // برای سازگاری با سینک کلاینت
     };
   }
 }

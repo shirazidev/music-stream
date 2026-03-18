@@ -20,10 +20,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const status = document.getElementById('status')
   const playerCard = document.querySelector('.player-card')
 
-  let syncPollInterval = null
   let currentTrackKey = null
   let userPaused = false
   let waveformData = null
+  let lastServerState = null
 
   audio.volume = volumeSlider.value / 100
 
@@ -55,7 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const updateWaveProgress = () => {
-    if (!waveformCanvas || !waveformData) return
+    if (!waveformCanvas || !waveformData || !audio.duration) return
     const ctx = waveformCanvas.getContext('2d')
     const w = waveformCanvas.width
     const h = waveformCanvas.height
@@ -82,11 +82,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const updateProgress = () => {
     const elapsed = audio.currentTime * 1000
-    const duration = getRealDurationMs()
+    const duration = getRealDurationMs(lastServerState?.durationMs)
+
+    if (!duration) return
+
     progressFill.style.width = `${(elapsed / duration) * 100}%`
     currentTimeEl.textContent = formatTime(elapsed)
     totalTimeEl.textContent = formatTime(duration)
     trackDuration.textContent = formatTime(duration)
+
     updateWaveProgress()
   }
 
@@ -125,15 +129,22 @@ document.addEventListener('DOMContentLoaded', () => {
   audio.addEventListener('playing', showPlaying)
   audio.addEventListener('pause', showPaused)
 
+  /* جلوگیری از loop بافر */
   audio.addEventListener('ended', () => {
     status.textContent = 'Next track...'
+    audio.pause()
+    audio.src = ''
+    audio.load()
     syncPlaybackState(true)
   })
 
-  /* ------------------ stream logic (HLS + fallback) ------------------ */
+  /* ------------------ stream logic ------------------ */
 
   function startStream(track) {
-    const streamUrl = track.hlsUrl || `/stream?track=${encodeURIComponent(track.key)}&t=${Date.now()}`
+    const streamUrl =
+      track.hlsUrl ||
+      `/stream?track=${encodeURIComponent(track.key)}&t=${Date.now()}`
+
     if (window.Hls && Hls.isSupported() && streamUrl.endsWith('.m3u8')) {
       const hls = new Hls({ enableWorker: true })
       hls.loadSource(streamUrl)
@@ -142,7 +153,27 @@ document.addEventListener('DOMContentLoaded', () => {
       audio.src = streamUrl
       audio.load()
     }
+
     audio.play().catch(() => (status.textContent = 'Click play to start'))
+  }
+
+  /* ------------------ sync correction ------------------ */
+
+  function applyServerSync(data) {
+    if (!data.serverTimeMs) return
+
+    const clientNow = Date.now()
+    const offset = clientNow - data.serverTimeMs
+
+    const expectedPositionMs = data.elapsedMs + offset
+    const expectedPositionSec = expectedPositionMs / 1000
+
+    if (
+      !isNaN(expectedPositionSec) &&
+      Math.abs(audio.currentTime - expectedPositionSec) > 0.35
+    ) {
+      audio.currentTime = expectedPositionSec
+    }
   }
 
   /* ------------------ sync playback ------------------ */
@@ -151,27 +182,40 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const res = await fetch('/playback-state', { cache: 'no-store' })
       const data = await res.json()
+
       if (!data.track) return
 
+      lastServerState = data
+
       updateMetadata(data.track)
+
       const trackChanged = currentTrackKey !== data.track.key
       currentTrackKey = data.track.key
 
       if (trackChanged || forceRestart) {
         startStream(data.track)
-        // waveform load
-        const wf = await fetch(`/cdn/${data.track.key}/waveform.json`).then(r => r.ok ? r.json() : null)
-        if (wf?.data) {
-          waveformData = wf.data
-          drawWaveform(wf.data)
-        }
+
+        try {
+          const wf = await fetch(`/cdn/${data.track.key}/waveform.json`)
+          const json = wf.ok ? await wf.json() : null
+
+          if (json?.data) {
+            waveformData = json.data
+            drawWaveform(json.data)
+          }
+        } catch {}
       }
+
+      applyServerSync(data)
     } catch (err) {
       status.textContent = 'Sync error'
       console.error(err)
     }
   }
 
-  setInterval(syncPlaybackState, 4000)
+  /* poll برای sync */
+
+  setInterval(syncPlaybackState, 2000)
+
   syncPlaybackState()
 })
