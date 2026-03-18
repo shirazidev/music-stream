@@ -1,224 +1,177 @@
 document.addEventListener('DOMContentLoaded', () => {
-  const audio = document.getElementById('audioPlayer');
+  const audio = document.getElementById('audioPlayer')
 
-  const playBtn = document.getElementById('playBtn');
-  const pauseBtn = document.getElementById('pauseBtn');
+  const playBtn = document.getElementById('playBtn')
+  const pauseBtn = document.getElementById('pauseBtn')
+  const waveformCanvas = document.getElementById('waveformCanvas')
 
-  const volumeSlider = document.getElementById('volumeSlider');
-  const volumeValue = document.getElementById('volumeValue');
+  const volumeSlider = document.getElementById('volumeSlider')
+  const volumeValue = document.getElementById('volumeValue')
 
-  const trackName = document.getElementById('trackName');
-  const trackArtist = document.getElementById('trackArtist');
-  const trackAlbum = document.getElementById('trackAlbum');
-  const trackDuration = document.getElementById('trackDuration');
+  const trackName = document.getElementById('trackName')
+  const trackArtist = document.getElementById('trackArtist')
+  const trackAlbum = document.getElementById('trackAlbum')
+  const trackDuration = document.getElementById('trackDuration')
 
-  const progressFill = document.getElementById('progressFill');
-  const currentTimeEl = document.getElementById('currentTime');
-  const totalTimeEl = document.getElementById('totalTime');
+  const progressFill = document.getElementById('progressFill')
+  const currentTimeEl = document.getElementById('currentTime')
+  const totalTimeEl = document.getElementById('totalTime')
 
-  const status = document.getElementById('status');
-  const playerCard = document.querySelector('.player-card');
+  const status = document.getElementById('status')
+  const playerCard = document.querySelector('.player-card')
 
-  let syncPollInterval = null;
-  let progressTimer = null;
+  let syncPollInterval = null
+  let currentTrackKey = null
+  let userPaused = false
+  let waveformData = null
 
-  let currentTrackKey = null;
-  let isConnected = false;
-  let userPaused = false;
+  audio.volume = volumeSlider.value / 100
 
-  let lastElapsed = 0;
-  let lastDuration = 0;
+  /* ------------------ utils ------------------ */
 
-  audio.volume = volumeSlider.value / 100;
-
-  function formatTime(ms) {
-    if (!ms) return '0:00';
-
-    const s = Math.floor(ms / 1000);
-    const m = Math.floor(s / 60);
-    const r = s % 60;
-
-    return `${m}:${r.toString().padStart(2, '0')}`;
+  const formatTime = (ms) => {
+    if (!ms || ms < 0) return '0:00'
+    const s = Math.floor(ms / 1000)
+    return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`
   }
 
-  function updateMetadata(track, durationMs) {
-    const metadata = track?.metadata ?? {};
+  const getRealDurationMs = (fallbackMs) =>
+    !isNaN(audio.duration) && audio.duration > 0 ? audio.duration * 1000 : fallbackMs || 0
 
-    trackName.textContent = track?.name || 'No track';
+  /* ------------------ waveform rendering ------------------ */
 
-    trackArtist.textContent = metadata.artist || 'Unknown artist';
-    trackAlbum.textContent = metadata.album || 'Unknown album';
-
-    trackDuration.textContent = formatTime(metadata.durationMs || durationMs);
+  const drawWaveform = (arr) => {
+    if (!waveformCanvas) return
+    const ctx = waveformCanvas.getContext('2d')
+    const { width, height } = waveformCanvas
+    ctx.clearRect(0, 0, width, height)
+    const mid = height / 2
+    ctx.fillStyle = '#4cc2ff'
+    for (let i = 0; i < arr.length; i++) {
+      const x = (i / arr.length) * width
+      const h = arr[i] * (mid / 255)
+      ctx.fillRect(x, mid - h, 1, h * 2)
+    }
   }
 
-  function updateProgress(elapsedMs, durationMs) {
-    if (!durationMs) return;
-
-    const percent = (elapsedMs / durationMs) * 100;
-
-    progressFill.style.width = percent + '%';
-
-    currentTimeEl.textContent = formatTime(elapsedMs);
-    totalTimeEl.textContent = formatTime(durationMs);
+  const updateWaveProgress = () => {
+    if (!waveformCanvas || !waveformData) return
+    const ctx = waveformCanvas.getContext('2d')
+    const w = waveformCanvas.width
+    const h = waveformCanvas.height
+    const progress = audio.currentTime / audio.duration
+    ctx.fillStyle = 'rgba(255,255,255,0.15)'
+    ctx.fillRect(progress * w, 0, w, h)
   }
 
-  function startProgressTimer() {
-    if (progressTimer) clearInterval(progressTimer);
+  waveformCanvas?.addEventListener('click', (e) => {
+    if (!audio.duration) return
+    const rect = waveformCanvas.getBoundingClientRect()
+    const ratio = (e.clientX - rect.left) / rect.width
+    audio.currentTime = ratio * audio.duration
+  })
 
-    progressTimer = setInterval(() => {
-      lastElapsed += 1000;
+  /* ------------------ ui/meta ------------------ */
 
-      if (lastElapsed > lastDuration) {
-        lastElapsed = lastDuration;
-      }
-
-      updateProgress(lastElapsed, lastDuration);
-    }, 1000);
+  const updateMetadata = (track) => {
+    const meta = track?.metadata ?? {}
+    trackName.textContent = track?.name || 'No track'
+    trackArtist.textContent = meta.artist || 'Unknown'
+    trackAlbum.textContent = meta.album || 'Unknown'
   }
 
-  function updateMediaSession(track) {
-    if (!('mediaSession' in navigator)) return;
-
-    const metadata = track?.metadata ?? {};
-
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: track?.name || 'Live Music Radio',
-      artist: metadata.artist || 'Unknown artist',
-      album: metadata.album || 'Unknown album',
-    });
+  const updateProgress = () => {
+    const elapsed = audio.currentTime * 1000
+    const duration = getRealDurationMs()
+    progressFill.style.width = `${(elapsed / duration) * 100}%`
+    currentTimeEl.textContent = formatTime(elapsed)
+    totalTimeEl.textContent = formatTime(duration)
+    trackDuration.textContent = formatTime(duration)
+    updateWaveProgress()
   }
 
-  function startStream(trackKey) {
-    isConnected = false;
-
-    audio.src = `/stream?track=${encodeURIComponent(trackKey)}&t=${Date.now()}`;
-
-    audio.load();
-
-    audio.play().catch(() => {
-      status.textContent = 'Click play to start';
-    });
+  const showPlaying = () => {
+    playBtn.classList.add('hidden')
+    pauseBtn.classList.remove('hidden')
+    playerCard.classList.add('playing')
+    status.textContent = 'Playing'
   }
 
-  function showPlaying() {
-    playBtn.classList.add('hidden');
-    pauseBtn.classList.remove('hidden');
-
-    playerCard.classList.add('playing');
-
-    status.textContent = 'Streaming live';
+  const showPaused = () => {
+    pauseBtn.classList.add('hidden')
+    playBtn.classList.remove('hidden')
+    playerCard.classList.remove('playing')
+    status.textContent = 'Paused'
   }
 
-  function showPaused() {
-    pauseBtn.classList.add('hidden');
-    playBtn.classList.remove('hidden');
-
-    playerCard.classList.remove('playing');
-
-    status.textContent = 'Paused';
-  }
+  /* ------------------ events ------------------ */
 
   playBtn.addEventListener('click', () => {
-    userPaused = false;
-    syncPlaybackState(true);
-  });
+    userPaused = false
+    audio.play()
+  })
 
   pauseBtn.addEventListener('click', () => {
-    userPaused = true;
-    audio.pause();
-  });
+    userPaused = true
+    audio.pause()
+  })
 
   volumeSlider.addEventListener('input', () => {
-    const vol = volumeSlider.value;
+    audio.volume = volumeSlider.value / 100
+    volumeValue.textContent = `${volumeSlider.value}%`
+  })
 
-    audio.volume = vol / 100;
+  audio.addEventListener('timeupdate', updateProgress)
+  audio.addEventListener('playing', showPlaying)
+  audio.addEventListener('pause', showPaused)
 
-    volumeValue.textContent = vol + '%';
-  });
-
-  audio.addEventListener('playing', () => {
-    isConnected = true;
-
-    showPlaying();
-
-    startSyncPolling();
-  });
-
-  audio.addEventListener('pause', () => {
-    showPaused();
-  });
-
-  // Critical: cleanup src to avoid decoder re-reading the last chunk if the HTTP stream is kept open
   audio.addEventListener('ended', () => {
-    isConnected = false;
+    status.textContent = 'Next track...'
+    syncPlaybackState(true)
+  })
 
-    audio.src = '';
-    audio.load();
+  /* ------------------ stream logic (HLS + fallback) ------------------ */
 
-    status.textContent = 'Loading next track...';
+  function startStream(track) {
+    const streamUrl = track.hlsUrl || `/stream?track=${encodeURIComponent(track.key)}&t=${Date.now()}`
+    if (window.Hls && Hls.isSupported() && streamUrl.endsWith('.m3u8')) {
+      const hls = new Hls({ enableWorker: true })
+      hls.loadSource(streamUrl)
+      hls.attachMedia(audio)
+    } else {
+      audio.src = streamUrl
+      audio.load()
+    }
+    audio.play().catch(() => (status.textContent = 'Click play to start'))
+  }
 
-    syncPlaybackState(true);
-  });
-
-  audio.addEventListener('error', () => {
-    isConnected = false;
-
-    status.textContent = 'Stream error — retrying...';
-
-    setTimeout(() => syncPlaybackState(true), 3000);
-  });
+  /* ------------------ sync playback ------------------ */
 
   async function syncPlaybackState(forceRestart = false) {
     try {
-      const res = await fetch('/playback-state', { cache: 'no-store' });
-      const data = await res.json();
+      const res = await fetch('/playback-state', { cache: 'no-store' })
+      const data = await res.json()
+      if (!data.track) return
 
-      if (data.status !== 'playing' || !data.track) {
-        status.textContent = 'No track playing';
-        return;
+      updateMetadata(data.track)
+      const trackChanged = currentTrackKey !== data.track.key
+      currentTrackKey = data.track.key
+
+      if (trackChanged || forceRestart) {
+        startStream(data.track)
+        // waveform load
+        const wf = await fetch(`/cdn/${data.track.key}/waveform.json`).then(r => r.ok ? r.json() : null)
+        if (wf?.data) {
+          waveformData = wf.data
+          drawWaveform(wf.data)
+        }
       }
-
-      updateMetadata(data.track, data.durationMs);
-      updateMediaSession(data.track);
-
-      lastElapsed = data.elapsedMs;
-      lastDuration = data.durationMs;
-
-      updateProgress(lastElapsed, lastDuration);
-      startProgressTimer();
-
-      if (userPaused && !forceRestart) {
-        return;
-      }
-
-      const nextTrackKey = data.track.key;
-
-      const trackChanged =
-        currentTrackKey !== null && currentTrackKey !== nextTrackKey;
-
-      currentTrackKey = nextTrackKey;
-
-      if (forceRestart || !isConnected || trackChanged) {
-        startStream(nextTrackKey);
-      }
-    } catch {
-      status.textContent = 'Unable to reach server';
+    } catch (err) {
+      status.textContent = 'Sync error'
+      console.error(err)
     }
   }
 
-  function startSyncPolling() {
-    stopSyncPolling();
-    syncPollInterval = setInterval(syncPlaybackState, 2000);
-  }
-
-  function stopSyncPolling() {
-    if (syncPollInterval) {
-      clearInterval(syncPollInterval);
-      syncPollInterval = null;
-    }
-  }
-
-  // Initial sync
-  syncPlaybackState();
-});
+  setInterval(syncPlaybackState, 4000)
+  syncPlaybackState()
+})
