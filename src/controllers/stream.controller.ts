@@ -72,13 +72,8 @@ export class StreamController {
     );
 
     try {
-      // ✅ بساز Range در قالب رشته
-      const rangeHeader = `bytes=${start}-${end}`;
-
-      const s3Stream: Readable = await this.s3Service.getTrackStream(
-        track.key,
-        rangeHeader,
-      );
+      // فقط عدد شروع را بده به S3Service
+      const s3Stream: Readable = await this.s3Service.getTrackStream(track.key, start);
 
       const headers: Record<string, any> = {
         'Content-Type': 'audio/mpeg',
@@ -91,7 +86,6 @@ export class StreamController {
       if (range) {
         headers['Content-Range'] = `bytes ${start}-${end}/${fileSize}`;
         headers['Content-Length'] = chunkSize;
-
         res.writeHead(206, headers);
       } else {
         headers['Content-Length'] = fileSize;
@@ -111,7 +105,6 @@ export class StreamController {
       s3Stream.pipe(res);
     } catch (err: any) {
       this.logger.error(`Stream failed: ${err.message}`);
-
       if (!res.headersSent) {
         res.status(500).json({
           status: 'error',
