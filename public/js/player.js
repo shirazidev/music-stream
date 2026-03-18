@@ -36,6 +36,19 @@ document.addEventListener('DOMContentLoaded', () => {
     trackDuration.textContent = formatDuration(metadata.durationMs || durationMs);
   }
 
+  function updateMediaSession(track, durationMs) {
+    if (!('mediaSession' in navigator)) return;
+    const metadata = track?.metadata ?? {};
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: track?.name || 'Live Music Radio',
+      artist: metadata.artist || 'Unknown artist',
+      album: metadata.album || 'Unknown album',
+    });
+    navigator.mediaSession.setActionHandler('play', () => { userPaused = false; syncPlaybackState(true); });
+    navigator.mediaSession.setActionHandler('pause', () => { userPaused = true; audio.pause(); });
+    navigator.mediaSession.setActionHandler('stop', () => { userPaused = true; audio.pause(); });
+  }
+
   function startStream(trackKey) {
     isConnected = false;
     audio.src = `/stream?track=${encodeURIComponent(trackKey)}&t=${Date.now()}`;
@@ -83,10 +96,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
   audio.addEventListener('pause', () => {
     showPaused();
-    if (!userPaused) {
+    if (!userPaused && !audio.ended) {
+      // stream dropped involuntarily (not a natural end) — reconnect
       isConnected = false;
       stopSyncPolling();
+      setTimeout(() => syncPlaybackState(true), 1500);
     }
+  });
+
+  audio.addEventListener('ended', () => {
+    // track finished naturally — immediately fetch and play the next one
+    isConnected = false;
+    syncPlaybackState(true);
   });
 
   audio.addEventListener('error', () => {
@@ -106,6 +127,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       updateMetadata(data.track, data.durationMs);
+
+      updateMediaSession(data.track, data.durationMs);
 
       if (userPaused && !forceRestart) {
         return;

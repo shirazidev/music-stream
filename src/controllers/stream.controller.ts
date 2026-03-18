@@ -1,4 +1,5 @@
 import { Controller, Get, Logger, Req, Res } from '@nestjs/common';
+import { version } from '../../package.json';
 import type { Request, Response } from 'express';
 import { S3Service } from '../services/s3.service';
 import { PlaylistService } from '../services/playlist.service';
@@ -17,8 +18,9 @@ export class StreamController {
   getHomePage(@Res() res: Response): void {
     const currentTrack = this.playlistService.getCurrentTrack();
     res.render('index', {
-      currentTrack: currentTrack ? currentTrack.name : 'No track playing',
+      currentTrack: currentTrack ? currentTrack.name : null,
       trackCount: this.s3Service.getTrackCount(),
+      version,
     });
   }
 
