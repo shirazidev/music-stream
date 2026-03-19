@@ -3,6 +3,8 @@ import { ListObjectsV2Command, GetObjectCommand } from '@aws-sdk/client-s3';
 import { s3Client, s3Config } from '../config/s3.config';
 import { Readable } from 'stream';
 import { parseStream } from 'music-metadata';
+import * as fs from 'fs';
+import * as path from 'path';
 
 export interface S3TrackMetadata {
   title: string | null;
@@ -22,19 +24,20 @@ export interface S3Track {
 @Injectable()
 export class S3Service implements OnModuleInit {
   private readonly logger = new Logger(S3Service.name);
+
   private cachedTracks: S3Track[] = [];
+
+  private durationCache: Record<string, number> = {};
+
+  private readonly cacheFile = path.join(process.cwd(), 'duration-cache.json');
+
   private refreshIntervalMs = 5 * 60 * 1000;
   private refreshTimer: ReturnType<typeof setInterval> | null = null;
 
   async onModuleInit(): Promise<void> {
-    try {
-      await this.refreshTrackList();
-    } catch (error: any) {
-      this.logger.error(
-        'Initial track list load failed — server will retry in background',
-        error.message || error,
-      );
-    }
+    this.loadDurationCache();
+
+    await this.refreshTrackList();
 
     this.refreshTimer = setInterval(() => {
       this.refreshTrackList().catch((err) =>
@@ -43,10 +46,36 @@ export class S3Service implements OnModuleInit {
     }, this.refreshIntervalMs);
   }
 
+  private loadDurationCache() {
+    try {
+      if (fs.existsSync(this.cacheFile)) {
+        const raw = fs.readFileSync(this.cacheFile, 'utf8');
+        this.durationCache = JSON.parse(raw);
+        this.logger.log(
+          `Loaded duration cache (${Object.keys(this.durationCache).length} entries)`,
+        );
+      }
+    } catch (err) {
+      this.logger.warn('Failed to load duration cache');
+    }
+  }
+
+  private saveDurationCache() {
+    try {
+      fs.writeFileSync(
+        this.cacheFile,
+        JSON.stringify(this.durationCache, null, 2),
+      );
+    } catch {
+      this.logger.warn('Failed to write duration cache');
+    }
+  }
+
   private buildMetadataFromKey(key: string): S3TrackMetadata {
     const rawName = key.split('/').pop() || key;
     const baseName = rawName.replace(/\.mp3$/i, '');
-    const parts = baseName.split(' - ').map((part) => part.trim()).filter(Boolean);
+
+    const parts = baseName.split(' - ').map((p) => p.trim()).filter(Boolean);
 
     if (parts.length >= 2) {
       return {
@@ -65,17 +94,28 @@ export class S3Service implements OnModuleInit {
     };
   }
 
-  async fetchTrackMetadata(key: string, size: number): Promise<S3TrackMetadata> {
-    const command = new GetObjectCommand({
-      Bucket: s3Config.bucketName,
-      Key: key,
-    });
+  async ensureTrackDuration(track: S3Track): Promise<number | null> {
+    if (track.metadata.durationMs) {
+      return track.metadata.durationMs;
+    }
+
+    if (this.durationCache[track.key]) {
+      track.metadata.durationMs = this.durationCache[track.key];
+      return track.metadata.durationMs;
+    }
 
     try {
+      this.logger.debug(`Parsing duration for ${track.key}`);
+
+      const command = new GetObjectCommand({
+        Bucket: s3Config.bucketName,
+        Key: track.key,
+      });
+
       const response = await s3Client.send(command);
 
       if (!response.Body) {
-        return this.buildMetadataFromKey(key);
+        return null;
       }
 
       const stream = response.Body as Readable;
@@ -88,15 +128,16 @@ export class S3Service implements OnModuleInit {
         ? Math.round(metadata.format.duration * 1000)
         : null;
 
-      return {
-        title: metadata.common.title || null,
-        artist: metadata.common.artist || null,
-        album: metadata.common.album || null,
-        durationMs,
-      };
-    } catch (error) {
-      this.logger.warn(`Metadata parsing failed for ${key}`);
-      return this.buildMetadataFromKey(key);
+      if (durationMs) {
+        track.metadata.durationMs = durationMs;
+        this.durationCache[track.key] = durationMs;
+        this.saveDurationCache();
+      }
+
+      return durationMs;
+    } catch {
+      this.logger.warn(`Metadata parsing failed for ${track.key}`);
+      return null;
     }
   }
 
@@ -122,7 +163,11 @@ export class S3Service implements OnModuleInit {
               obj.Size &&
               obj.Size > 0
             ) {
-              const metadata = await this.fetchTrackMetadata(obj.Key, obj.Size);
+              const metadata = this.buildMetadataFromKey(obj.Key);
+
+              if (this.durationCache[obj.Key]) {
+                metadata.durationMs = this.durationCache[obj.Key];
+              }
 
               tracks.push({
                 key: obj.Key,
@@ -140,9 +185,7 @@ export class S3Service implements OnModuleInit {
 
       this.cachedTracks = tracks;
 
-      this.logger.log(
-        `Refreshed track list: ${tracks.length} tracks found`,
-      );
+      this.logger.log(`Refreshed track list: ${tracks.length} tracks found`);
     } catch (error) {
       this.logger.error('Error refreshing track list from S3', error);
     }
