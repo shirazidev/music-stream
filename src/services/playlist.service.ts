@@ -53,9 +53,12 @@ export class PlaylistService implements OnModuleInit, OnModuleDestroy {
     const tracks = this.s3Service.getTracks();
 
     if (tracks.length === 0) {
+      this.logger.warn('Playlist rebuild attempted but no tracks found');
       this.shuffledPlaylist = [];
       return;
     }
+
+    this.logger.log(`Rebuilding playlist from ${tracks.length} tracks`);
 
     this.shuffledPlaylist = this.shuffle(tracks);
 
@@ -74,6 +77,10 @@ export class PlaylistService implements OnModuleInit, OnModuleDestroy {
     }
 
     this.currentIndex = 0;
+
+    this.logger.debug(
+      `Playlist ready. First track: ${this.shuffledPlaylist[0]?.name}`,
+    );
   }
 
   private getEstimatedDurationMs(track: S3Track): number {
