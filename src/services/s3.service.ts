@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ListObjectsV2Command, GetObjectCommand } from '@aws-sdk/client-s3';
 import { s3Client, s3Config } from '../config/s3.config';
 import { Readable } from 'stream';
+import { parseStream } from 'music-metadata';
 
 export interface S3TrackMetadata {
   title: string | null;
@@ -29,7 +30,10 @@ export class S3Service implements OnModuleInit {
     try {
       await this.refreshTrackList();
     } catch (error: any) {
-      this.logger.error('Initial track list load failed — server will retry in background', error.message || error);
+      this.logger.error(
+        'Initial track list load failed — server will retry in background',
+        error.message || error,
+      );
     }
 
     this.refreshTimer = setInterval(() => {
@@ -61,79 +65,37 @@ export class S3Service implements OnModuleInit {
     };
   }
 
-  private parseID3Tag(buffer: Buffer): S3TrackMetadata | null {
-    try {
-      if (buffer.length < 10 || buffer.toString('ascii', 0, 3) !== 'ID3') {
-        return null;
-      }
-
-      const size = this.decodeSynchsafeInteger(buffer.slice(6, 10));
-      const tagEnd = 10 + size;
-
-      if (buffer.length < tagEnd) return null;
-
-      let artist: string | null = null;
-      let title: string | null = null;
-      let album: string | null = null;
-
-      for (let offset = 10; offset < tagEnd - 10; offset += 4) {
-        const frameId = buffer.toString('ascii', offset, offset + 3);
-        const frameSize = this.decodeSynchsafeInteger(buffer.slice(offset + 4, offset + 8));
-        const frameData = buffer.slice(offset + 8, offset + 8 + frameSize);
-
-        if (frameId === 'TPE1') artist = frameData.toString('utf8').trim();
-        else if (frameId === 'TIT2') title = frameData.toString('utf8').trim();
-        else if (frameId === 'TALB') album = frameData.toString('utf8').trim();
-      }
-
-      return {
-        artist: artist || null,
-        title: title || null,
-        album: album || null,
-        durationMs: null,
-      };
-    } catch {
-      return null;
-    }
-  }
-
-  private decodeSynchsafeInteger(buffer: Buffer): number {
-    let result = 0;
-    for (let i = 0; i < buffer.length; i++) {
-      result = (result << 7) | buffer[i];
-    }
-    return result;
-  }
-
   async fetchTrackMetadata(key: string, size: number): Promise<S3TrackMetadata> {
     const command = new GetObjectCommand({
       Bucket: s3Config.bucketName,
       Key: key,
-      Range: `bytes=0-${Math.min(50000, size - 1)}`,
     });
 
     try {
       const response = await s3Client.send(command);
+
       if (!response.Body) {
         return this.buildMetadataFromKey(key);
       }
 
-      const chunks: Buffer[] = [];
-      for await (const chunk of response.Body as any) {
-        chunks.push(Buffer.from(chunk));
-      }
-      const buffer = Buffer.concat(chunks);
+      const stream = response.Body as Readable;
 
-      const id3Metadata = this.parseID3Tag(buffer);
-      if (id3Metadata && (id3Metadata.title || id3Metadata.artist)) {
-        return {
-          ...id3Metadata,
-          album: id3Metadata.album || null,
-        };
-      }
+      const metadata = await parseStream(stream, {
+        mimeType: 'audio/mpeg',
+      });
 
-      return this.buildMetadataFromKey(key);
-    } catch {
+      const durationMs = metadata.format.duration
+        ? Math.round(metadata.format.duration * 1000)
+        : null;
+
+      return {
+        title: metadata.common.title || null,
+        artist: metadata.common.artist || null,
+        album: metadata.common.album || null,
+        durationMs,
+      };
+    } catch (error) {
+      this.logger.warn(`Metadata parsing failed for ${key}`);
       return this.buildMetadataFromKey(key);
     }
   }
@@ -161,9 +123,10 @@ export class S3Service implements OnModuleInit {
               obj.Size > 0
             ) {
               const metadata = await this.fetchTrackMetadata(obj.Key, obj.Size);
+
               tracks.push({
                 key: obj.Key,
-                name: metadata.title || 'Unknown Track',
+                name: metadata.title || obj.Key.split('/').pop() || 'Unknown Track',
                 size: obj.Size,
                 lastModified: obj.LastModified || new Date(),
                 metadata,
@@ -176,7 +139,10 @@ export class S3Service implements OnModuleInit {
       } while (continuationToken);
 
       this.cachedTracks = tracks;
-      this.logger.log(`Refreshed track list: ${tracks.length} tracks found`);
+
+      this.logger.log(
+        `Refreshed track list: ${tracks.length} tracks found`,
+      );
     } catch (error) {
       this.logger.error('Error refreshing track list from S3', error);
     }
