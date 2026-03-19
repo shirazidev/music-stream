@@ -15,11 +15,10 @@ export class StreamController {
   ) {}
 
   @Get('/')
-  getHomePage(@Res() res: Response): void {
-    // sync track timing before responding
-    this.playlistService.syncTrackTime();
+  async getHomePage(@Res() res: Response): Promise<void> {
+    await this.playlistService.syncTrackTime();
 
-    const currentTrack = this.playlistService.getCurrentTrack();
+    const currentTrack = await this.playlistService.getCurrentTrack();
 
     res.render('index', {
       currentTrack: currentTrack ? currentTrack.name : null,
@@ -34,10 +33,9 @@ export class StreamController {
   @Get('/stream')
   async stream(@Req() req: Request, @Res() res: Response): Promise<void> {
 
-    // ensure server time is correct
-    this.playlistService.syncTrackTime();
+    await this.playlistService.syncTrackTime();
 
-    const state = this.playlistService.getPlaybackState();
+    const state = await this.playlistService.getPlaybackState();
     const track = state.currentTrack;
 
     if (!track) {
@@ -131,11 +129,11 @@ export class StreamController {
    * Current track endpoint
    */
   @Get('/current-track')
-  getCurrentTrack() {
+  async getCurrentTrack() {
 
-    this.playlistService.syncTrackTime();
+    await this.playlistService.syncTrackTime();
 
-    const state = this.playlistService.getPlaybackState();
+    const state = await this.playlistService.getPlaybackState();
 
     if (!state.currentTrack) {
       return { status: 'idle', track: null };
@@ -162,11 +160,11 @@ export class StreamController {
    * Main playback sync endpoint
    */
   @Get('/playback-state')
-  getPlaybackState() {
+  async getPlaybackState() {
 
-    this.playlistService.syncTrackTime();
+    await this.playlistService.syncTrackTime();
 
-    const state = this.playlistService.getPlaybackState();
+    const state = await this.playlistService.getPlaybackState();
 
     if (!state.currentTrack) {
       return { status: 'idle', track: null };
