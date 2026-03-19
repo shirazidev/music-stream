@@ -14,8 +14,17 @@ export class StreamController {
     private readonly playlistService: PlaylistService,
   ) {}
 
+  /**
+   * Ensure header values contain only ASCII-safe characters
+   */
+  private sanitizeHeaderValue(value: string): string | null {
+    const sanitized = value.replace(/[^\x20-\x7E]/g, '');
+    return sanitized.trim().length ? sanitized : null;
+  }
+
   @Get('/')
   async getHomePage(@Res() res: Response): Promise<void> {
+
     await this.playlistService.syncTrackTime();
 
     const currentTrack = await this.playlistService.getCurrentTrack();
@@ -40,7 +49,30 @@ export class StreamController {
 
     if (!track) {
       this.logger.warn('No tracks available');
-      res.status(503).json({ status: 'idle', message: 'No tracks available' });
+      res.status(503).json({
+        status: 'idle',
+        message: 'No tracks available',
+      });
+      return;
+    }
+
+    /**
+     * Validate header safety BEFORE streaming
+     */
+    const safeTrackKey = this.sanitizeHeaderValue(track.key);
+
+    if (!safeTrackKey) {
+      this.logger.error(
+        `Invalid header characters detected → skipping track: ${track.name}`,
+      );
+
+      await this.playlistService.getNextTrack();
+
+      res.status(500).json({
+        status: 'error',
+        message: 'Invalid track metadata',
+      });
+
       return;
     }
 
@@ -55,6 +87,7 @@ export class StreamController {
 
       if (match) {
         start = parseInt(match[1], 10);
+
         if (match[2]) {
           end = parseInt(match[2], 10);
         }
@@ -84,7 +117,7 @@ export class StreamController {
         'Content-Type': 'audio/mpeg',
         'Accept-Ranges': 'bytes',
         'Cache-Control': 'no-cache, no-store',
-        'X-Track-Key': track.key,
+        'X-Track-Key': safeTrackKey,
         'X-Track-Start-Time': state.trackStartedAt.toISOString(),
         'X-Server-Time': Date.now(),
       };
@@ -92,15 +125,22 @@ export class StreamController {
       if (range) {
         headers['Content-Range'] = `bytes ${start}-${end}/${fileSize}`;
         headers['Content-Length'] = chunkSize;
+
         res.writeHead(206, headers);
       } else {
         headers['Content-Length'] = fileSize;
+
         res.writeHead(200, headers);
       }
 
-      s3Stream.on('error', (err) => {
+      s3Stream.on('error', async (err) => {
         this.logger.error(`S3 stream error: ${err.message}`);
-        if (!res.writableEnded) res.end();
+
+        await this.playlistService.getNextTrack();
+
+        if (!res.writableEnded) {
+          res.end();
+        }
       });
 
       req.on('close', () => {
@@ -113,6 +153,8 @@ export class StreamController {
     } catch (err: any) {
 
       this.logger.error(`Stream failed: ${err.message}`);
+
+      await this.playlistService.getNextTrack();
 
       if (!res.headersSent) {
         res.status(500).json({
@@ -136,7 +178,10 @@ export class StreamController {
     const state = await this.playlistService.getPlaybackState();
 
     if (!state.currentTrack) {
-      return { status: 'idle', track: null };
+      return {
+        status: 'idle',
+        track: null,
+      };
     }
 
     return {
@@ -157,7 +202,7 @@ export class StreamController {
   }
 
   /**
-   * Main playback sync endpoint
+   * Playback state endpoint
    */
   @Get('/playback-state')
   async getPlaybackState() {
@@ -167,7 +212,10 @@ export class StreamController {
     const state = await this.playlistService.getPlaybackState();
 
     if (!state.currentTrack) {
-      return { status: 'idle', track: null };
+      return {
+        status: 'idle',
+        track: null,
+      };
     }
 
     return {
@@ -177,7 +225,9 @@ export class StreamController {
       elapsedMs: state.elapsedMs,
       durationMs: state.durationMs,
       progress: state.progress,
-      streamUrl: `/stream?track=${encodeURIComponent(state.currentTrack.key)}`,
+      streamUrl: `/stream?track=${encodeURIComponent(
+        state.currentTrack.key,
+      )}`,
       track: {
         key: state.currentTrack.key,
         name: state.currentTrack.name,
