@@ -5,60 +5,42 @@
   data-playback-state-url="/playback-state"
   data-current-track-url="/current-track"
 >
-  <%- include('header', { trackCount, version }) %>
+  <%- include('header') %>
 
-  <div class="player-grid">
-    <div class="player-main">
-      <%- include('track-info', { currentTrack }) %>
-      <%- include('progress-bar') %>
+  <div class="player-main">
+    <%- include('track-info', { currentTrack, listenersCount }) %>
+    <%- include('progress-bar') %>
 
-      <div class="control-row">
-        <audio id="audioPlayer" data-audio-player crossorigin="anonymous"></audio>
+    <div class="control-row">
+      <audio id="audioPlayer" data-audio-player crossorigin="anonymous"></audio>
 
-        <button class="control-button primary" id="playButton" data-play-button type="button" aria-label="Play stream">
-          <span class="button-icon">▶</span>
-          <span>Play</span>
-        </button>
+      <button class="control-button primary" id="playButton" data-play-button type="button" aria-label="Play stream">
+        <span class="button-icon">▶</span>
+        <span>Play</span>
+      </button>
 
-        <button class="control-button secondary hidden" id="pauseButton" data-pause-button type="button" aria-label="Pause stream">
-          <span class="button-icon">⏸</span>
-          <span>Pause</span>
-        </button>
+      <button class="control-button secondary hidden" id="pauseButton" data-pause-button type="button" aria-label="Pause stream">
+        <span class="button-icon">⏸</span>
+        <span>Pause</span>
+      </button>
 
-        <div class="volume-card">
-          <label class="volume-label" for="volumeSlider">Volume</label>
-          <div class="volume-row">
-            <input
-              id="volumeSlider"
-              data-volume-slider
-              class="volume-slider"
-              type="range"
-              min="0"
-              max="100"
-              value="75"
-            />
-            <span class="volume-value" id="volumeValue" data-volume-value>75%</span>
-          </div>
+      <div class="volume-card">
+        <label class="volume-label" for="volumeSlider">Volume</label>
+        <div class="volume-row">
+          <input
+            id="volumeSlider"
+            data-volume-slider
+            class="volume-slider"
+            type="range"
+            min="0"
+            max="100"
+            value="75"
+          />
+          <span class="volume-value" id="volumeValue" data-volume-value>75%</span>
         </div>
       </div>
     </div>
-
-    <aside class="player-sidebar">
-      <div class="info-card">
-        <p class="info-label">Stream status</p>
-        <p class="info-value" id="statusMessage" data-status-message>Ready to connect</p>
-      </div>
-
-      <div class="info-card">
-        <p class="info-label">Listener features</p>
-        <ul class="feature-list">
-          <li>Automatic reconnection if the stream drops</li>
-          <li>Smooth clock sync based on server playback time</li>
-          <li>Responsive minimal radio layout for desktop and mobile</li>
-        </ul>
-      </div>
-    </aside>
   </div>
 
-  <%- include('footer', { version }) %>
+  <%- include('footer') %>
 </section>

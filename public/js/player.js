@@ -19,6 +19,7 @@ function getElements() {
     trackName: playerRoot.querySelector('[data-track-name]'),
     trackArtist: playerRoot.querySelector('[data-track-artist]'),
     trackAlbum: playerRoot.querySelector('[data-track-album]'),
+    listenersCount: playerRoot.querySelector('[data-listeners-count]'),
     trackTransition: playerRoot.querySelector('[data-track-transition]'),
     playbackStatus: playerRoot.querySelector('[data-playback-status]'),
     statusMessage: playerRoot.querySelector('[data-status-message]'),
@@ -44,9 +45,24 @@ function createUi(elements, progressBar) {
 
   function setTrack(track) {
     const metadata = track?.metadata ?? {};
-    elements.trackName.textContent = track?.name ?? 'No track available';
+    const trackTitle = track?.metadata?.title ?? track?.name ?? 'No track available';
+    elements.trackName.textContent = trackTitle;
     elements.trackArtist.textContent = metadata.artist ?? 'Unknown artist';
     elements.trackAlbum.textContent = metadata.album ?? 'Unknown album';
+
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: trackTitle,
+        artist: 'shirazidev radio',
+        album: metadata.album ?? 'Live Stream'
+      });
+    }
+  }
+
+  function setListeners(count) {
+    if (elements.listenersCount) {
+      elements.listenersCount.textContent = count ?? 0;
+    }
   }
 
   function setTrackTransition(message, isChanging = false) {
@@ -69,6 +85,7 @@ function createUi(elements, progressBar) {
     setConnection,
     setStatus,
     setTrack,
+    setListeners,
     setTrackTransition,
     setPlaying,
     setLoading,
@@ -143,6 +160,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       ui.setConnection('connected', 'In sync');
       ui.setTrack(state.track);
+      ui.setListeners(state.listeners);
       playbackSync.update(state);
 
       const isTrackChange = currentTrackKey && currentTrackKey !== state.track.key;

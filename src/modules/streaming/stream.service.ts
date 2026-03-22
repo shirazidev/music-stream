@@ -21,11 +21,16 @@ import { parseByteRange } from '../../common/utils/byte-range.util';
 @Injectable()
 export class StreamService {
   private readonly logger = new Logger(StreamService.name);
+  private listenersCount = 0;
 
   constructor(
     private readonly playbackEngine: PlaybackEngine,
     private readonly trackRepository: TrackRepository,
   ) {}
+
+  getListenersCount(): number {
+    return this.listenersCount;
+  }
 
   async handleStreamRequest(req: Request, res: Response): Promise<void> {
     const state = await this.playbackEngine.getPlaybackState();
@@ -94,6 +99,8 @@ export class StreamService {
       res.writeHead(200, headers);
     }
 
+    this.listenersCount++;
+
     // Attach stream event handlers BEFORE piping
     s3Stream.on('error', async (err) => {
       this.logger.error(`S3 stream error mid-flight: ${err.message}`);
@@ -102,7 +109,8 @@ export class StreamService {
     });
 
     req.on('close', () => {
-      this.logger.debug(`Client disconnected from "${track.name}"`);
+      this.listenersCount = Math.max(0, this.listenersCount - 1);
+      this.logger.debug(`Client disconnected from "${track.name}". Listeners: ${this.listenersCount}`);
       s3Stream.destroy();
     });
 

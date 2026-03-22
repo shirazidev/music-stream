@@ -25,6 +25,7 @@ export class StreamController {
     res.render('index', {
       currentTrack: state.currentTrack?.name ?? null,
       trackCount: this.trackRepository.getCount(),
+      listenersCount: this.streamService.getListenersCount(),
       version,
     });
   }
@@ -39,7 +40,7 @@ export class StreamController {
     const state = await this.playbackEngine.getPlaybackState();
 
     if (!state.currentTrack) {
-      return { status: 'idle', track: null };
+      return { status: 'idle', track: null, listeners: this.streamService.getListenersCount() };
     }
 
     return {
@@ -50,6 +51,7 @@ export class StreamController {
       durationMs: state.durationMs,
       progress: state.progress,
       track: state.currentTrack,
+      listeners: this.streamService.getListenersCount(),
     };
   }
 
@@ -58,7 +60,7 @@ export class StreamController {
     const state = await this.playbackEngine.getPlaybackState();
 
     if (!state.currentTrack) {
-      return { status: 'idle', track: null };
+      return { status: 'idle', track: null, listeners: this.streamService.getListenersCount() };
     }
 
     return {
@@ -70,6 +72,7 @@ export class StreamController {
       progress: state.progress,
       streamUrl: `/stream?track=${encodeURIComponent(state.currentTrack.key)}`,
       track: state.currentTrack,
+      listeners: this.streamService.getListenersCount(),
     };
   }
 

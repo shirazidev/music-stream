@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Radio Player Embed</title>
+    <link rel="stylesheet" href="/css/embed-player.css">
+</head>
+<body>
+    <div class="player-container">
+        <div class="controls">
+            <button id="play-pause-btn" class="play-btn" aria-label="Play">
+                <!-- SVG Play Icon -->
+                <svg id="icon-play" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M8 5v14l11-7z"/>
+                </svg>
+                <!-- SVG Pause Icon (hidden by default) -->
+                <svg id="icon-pause" viewBox="0 0 24 24" fill="currentColor" style="display: none;">
+                    <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+                </svg>
+            </button>
+        </div>
+        
+        <div class="info">
+            <div class="radio-name">Live Radio</div>
+            <div id="track-title" class="track-title">Connecting...</div>
+            <div class="progress-container">
+                <div id="progress-bar" class="progress-bar"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/embed-player.js"></script>
+</body>
+</html>

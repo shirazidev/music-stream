@@ -35,6 +35,7 @@ describe('StreamController', () => {
 
   const streamServiceMock = {
     handleStreamRequest: jest.fn(),
+    getListenersCount: jest.fn(() => 42),
   };
 
   const trackRepositoryMock = {
@@ -75,6 +76,7 @@ describe('StreamController', () => {
     await expect(controller.getCurrentTrack()).resolves.toEqual({
       status: 'idle',
       track: null,
+      listeners: 42,
     });
   });
 
