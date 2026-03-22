@@ -1,0 +1,19 @@
+<section class="track-panel" aria-live="polite">
+  <div class="track-label-row">
+    <span class="track-label">
+      <span class="live-dot"></span>
+      On Air
+    </span>
+    <span class="track-transition" id="trackTransition" data-track-transition>Live sync ready</span>
+  </div>
+
+  <div class="track-copy">
+    <p class="track-kicker">Current track</p>
+    <h2 class="track-name" id="trackName" data-track-name><%= currentTrack || 'Loading…' %></h2>
+    <p class="track-metadata">
+      <span id="trackArtist" data-track-artist>Unknown artist</span>
+      <span class="metadata-separator">•</span>
+      <span id="trackAlbum" data-track-album>Unknown album</span>
+    </p>
+  </div>
+</section>

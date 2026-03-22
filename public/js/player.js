@@ -1,224 +1,242 @@
+import { fetchPlaybackState } from './api-client.js';
+import { createProgressBar } from './progress-bar.js';
+import { createPlaybackSync } from './playback-sync.js';
+
+function getElements() {
+  const playerRoot = document.querySelector('[data-player-root]');
+
+  if (!playerRoot) {
+    return null;
+  }
+
+  return {
+    playerRoot,
+    audio: playerRoot.querySelector('[data-audio-player]'),
+    playButton: playerRoot.querySelector('[data-play-button]'),
+    pauseButton: playerRoot.querySelector('[data-pause-button]'),
+    volumeSlider: playerRoot.querySelector('[data-volume-slider]'),
+    volumeValue: playerRoot.querySelector('[data-volume-value]'),
+    trackName: playerRoot.querySelector('[data-track-name]'),
+    trackArtist: playerRoot.querySelector('[data-track-artist]'),
+    trackAlbum: playerRoot.querySelector('[data-track-album]'),
+    trackTransition: playerRoot.querySelector('[data-track-transition]'),
+    playbackStatus: playerRoot.querySelector('[data-playback-status]'),
+    statusMessage: playerRoot.querySelector('[data-status-message]'),
+    connectionBadge: playerRoot.querySelector('[data-connection-badge]'),
+    connectionLabel: playerRoot.querySelector('[data-connection-label]'),
+    progressFill: playerRoot.querySelector('[data-progress-fill]'),
+    currentTime: playerRoot.querySelector('[data-current-time]'),
+    totalTime: playerRoot.querySelector('[data-total-time]'),
+    trackDuration: playerRoot.querySelector('[data-track-duration]'),
+  };
+}
+
+function createUi(elements, progressBar) {
+  function setConnection(state, label) {
+    elements.connectionBadge.dataset.state = state;
+    elements.connectionLabel.textContent = label;
+  }
+
+  function setStatus(message) {
+    elements.statusMessage.textContent = message;
+    elements.playbackStatus.textContent = message;
+  }
+
+  function setTrack(track) {
+    const metadata = track?.metadata ?? {};
+    elements.trackName.textContent = track?.name ?? 'No track available';
+    elements.trackArtist.textContent = metadata.artist ?? 'Unknown artist';
+    elements.trackAlbum.textContent = metadata.album ?? 'Unknown album';
+  }
+
+  function setTrackTransition(message, isChanging = false) {
+    elements.trackTransition.textContent = message;
+    elements.trackTransition.classList.toggle('is-changing', isChanging);
+  }
+
+  function setPlaying(isPlaying) {
+    elements.playerRoot.classList.toggle('is-playing', isPlaying);
+    elements.playButton.classList.toggle('hidden', isPlaying);
+    elements.pauseButton.classList.toggle('hidden', !isPlaying);
+  }
+
+  function setLoading(isLoading) {
+    progressBar.setLoading(isLoading);
+    elements.playerRoot.classList.toggle('is-loading', isLoading);
+  }
+
+  return {
+    setConnection,
+    setStatus,
+    setTrack,
+    setTrackTransition,
+    setPlaying,
+    setLoading,
+  };
+}
+
 document.addEventListener('DOMContentLoaded', () => {
-  const audio = document.getElementById('audioPlayer');
+  const elements = getElements();
 
-  const playBtn = document.getElementById('playBtn');
-  const pauseBtn = document.getElementById('pauseBtn');
-  const waveformCanvas = document.getElementById('waveformCanvas');
+  if (!elements) {
+    return;
+  }
 
-  const volumeSlider = document.getElementById('volumeSlider');
-  const volumeValue = document.getElementById('volumeValue');
+  const progressBar = createProgressBar(elements);
+  const playbackSync = createPlaybackSync(elements.audio, progressBar);
+  const ui = createUi(elements, progressBar);
 
-  const trackName = document.getElementById('trackName');
-  const trackArtist = document.getElementById('trackArtist');
-  const trackAlbum = document.getElementById('trackAlbum');
-  const trackDuration = document.getElementById('trackDuration');
-
-  const progressFill = document.getElementById('progressFill');
-  const currentTimeEl = document.getElementById('currentTime');
-  const totalTimeEl = document.getElementById('totalTime');
-
-  const status = document.getElementById('status');
-  const playerCard = document.querySelector('.player-card');
+  const playbackStateUrl = elements.playerRoot.dataset.playbackStateUrl;
+  const streamUrl = elements.playerRoot.dataset.streamUrl;
 
   let currentTrackKey = null;
-  let userPaused = false;
-  let waveformData = null;
-  let lastServerState = null;
+  let reconnectTimer = null;
+  let isUserPaused = false;
 
-  audio.volume = volumeSlider.value / 100;
+  elements.audio.volume = Number(elements.volumeSlider.value) / 100;
+  playbackSync.start();
+  ui.setLoading(true);
 
-  /* ------------------ utils ------------------ */
-
-  const formatTime = (ms) => {
-    if (!ms || ms < 0) return '0:00';
-    const s = Math.floor(ms / 1000);
-    return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
-  };
-
-  const getRealDurationMs = (fallbackMs) =>
-    !isNaN(audio.duration) && audio.duration > 0 ? audio.duration * 1000 : fallbackMs || 0;
-
-  /* ------------------ waveform rendering ------------------ */
-
-  const drawWaveform = (arr) => {
-    if (!waveformCanvas) return;
-    const ctx = waveformCanvas.getContext('2d');
-    const { width, height } = waveformCanvas;
-    ctx.clearRect(0, 0, width, height);
-    const mid = height / 2;
-    ctx.fillStyle = '#4cc2ff';
-    for (let i = 0; i < arr.length; i++) {
-      const x = (i / arr.length) * width;
-      const h = arr[i] * (mid / 255);
-      ctx.fillRect(x, mid - h, 1, h * 2);
-    }
-  };
-
-  const updateWaveProgress = () => {
-    if (!waveformCanvas || !waveformData || !audio.duration) return;
-    const ctx = waveformCanvas.getContext('2d');
-    const w = waveformCanvas.width;
-    const h = waveformCanvas.height;
-    const progress = audio.currentTime / audio.duration;
-    ctx.fillStyle = 'rgba(255,255,255,0.15)';
-    ctx.fillRect(progress * w, 0, w, h);
-  };
-
-  waveformCanvas?.addEventListener('click', (e) => {
-    if (!audio.duration) return;
-    const rect = waveformCanvas.getBoundingClientRect();
-    const ratio = (e.clientX - rect.left) / rect.width;
-    audio.currentTime = ratio * audio.duration;
-  });
-
-  /* ------------------ ui/meta ------------------ */
-
-  const updateMetadata = (track) => {
-    const meta = track?.metadata ?? {};
-    trackName.textContent = track?.name || 'No track';
-    trackArtist.textContent = meta.artist || 'Unknown';
-    trackAlbum.textContent = meta.album || 'Unknown';
-  };
-
-  const updateProgress = () => {
-    const elapsed = audio.currentTime * 1000;
-    const duration = getRealDurationMs(lastServerState?.durationMs);
-
-    if (!duration) return;
-
-    progressFill.style.width = `${(elapsed / duration) * 100}%`;
-    currentTimeEl.textContent = formatTime(elapsed);
-    totalTimeEl.textContent = formatTime(duration);
-    trackDuration.textContent = formatTime(duration);
-
-    updateWaveProgress();
-  };
-
-  const showPlaying = () => {
-    playBtn.classList.add('hidden');
-    pauseBtn.classList.remove('hidden');
-    playerCard.classList.add('playing');
-    status.textContent = 'Playing';
-  };
-
-  const showPaused = () => {
-    pauseBtn.classList.add('hidden');
-    playBtn.classList.remove('hidden');
-    playerCard.classList.remove('playing');
-    status.textContent = 'Paused';
-  };
-
-  /* ------------------ events ------------------ */
-
-  playBtn.addEventListener('click', () => {
-    userPaused = false;
-    audio.play();
-  });
-
-  pauseBtn.addEventListener('click', () => {
-    userPaused = true;
-    audio.pause();
-  });
-
-  volumeSlider.addEventListener('input', () => {
-    audio.volume = volumeSlider.value / 100;
-    volumeValue.textContent = `${volumeSlider.value}%`;
-  });
-
-  audio.addEventListener('timeupdate', updateProgress);
-  audio.addEventListener('playing', showPlaying);
-  audio.addEventListener('pause', showPaused);
-
-  /* ------------------ جلوگیری از loops ------------------ */
-
-  audio.addEventListener('ended', () => {
-    console.log('Track ended, waiting for server...');
-    status.textContent = 'Waiting for next track...';
-
-    audio.pause();
-    audio.removeAttribute('src');
-    audio.load();
-
-    // ناپدید کردن لوپ و توقف
-  });
-
-  /* ------------------ استریم کردن ------------------ */
-
-  function startStream(track) {
-    const streamUrl =
-      track.hlsUrl ||
-      `/stream?track=${encodeURIComponent(track.key)}&t=${Date.now()}`;
-
-    if (window.Hls && Hls.isSupported() && streamUrl.endsWith('.m3u8')) {
-      const hls = new Hls({ enableWorker: true });
-      hls.loadSource(streamUrl);
-      hls.attachMedia(audio);
-    } else {
-      audio.src = streamUrl;
-      audio.load();
-    }
-
-    audio.play().catch(() => (status.textContent = 'Click play to start'));
+  function buildStreamUrl(trackKey) {
+    return `${streamUrl}?track=${encodeURIComponent(trackKey)}&t=${Date.now()}`;
   }
 
-  /* ------------------ هم‌ترازی با سرور ------------------ */
+  async function beginPlayback(trackKey) {
+    if (!trackKey) {
+      return;
+    }
 
-  function applyServerSync(data) {
-    if (!data.serverTimeMs) return;
+    elements.audio.src = buildStreamUrl(trackKey);
+    elements.audio.load();
 
-    const clientNow = Date.now();
-    const offset = clientNow - data.serverTimeMs;
-
-    const expectedPositionMs = data.elapsedMs + offset;
-    const expectedPositionSec = expectedPositionMs / 1000;
-
-    if (
-      !isNaN(expectedPositionSec) &&
-      Math.abs(audio.currentTime - expectedPositionSec) > 0.35
-    ) {
-      audio.currentTime = expectedPositionSec;
+    try {
+      await elements.audio.play();
+      ui.setPlaying(true);
+      ui.setStatus('Playing live stream');
+      ui.setConnection('connected', 'Live');
+    } catch {
+      ui.setPlaying(false);
+      ui.setStatus('Ready to play');
+      ui.setConnection('loading', 'Waiting for interaction');
     }
   }
 
-  /* ------------------ sync اتوماتیک ------------------ */
+  function scheduleReconnect(delayMs = 1800) {
+    window.clearTimeout(reconnectTimer);
+    reconnectTimer = window.setTimeout(() => {
+      syncPlaybackState();
+    }, delayMs);
+  }
 
   async function syncPlaybackState() {
+    ui.setLoading(true);
+
     try {
-      const res = await fetch('/playback-state', { cache: 'no-store' });
-      const data = await res.json();
+      const state = await fetchPlaybackState(playbackStateUrl);
 
-      if (!data.track) return;
-
-      lastServerState = data;
-
-      updateMetadata(data.track);
-
-      const trackChanged = currentTrackKey !== data.track.key;
-      currentTrackKey = data.track.key;
-
-      // شروع استریم فقط اگر ترک تغییر کرده باشد
-      if (trackChanged) {
-        startStream(data.track);
-        try {
-          const wf = await fetch(`/cdn/${data.track.key}/waveform.json`);
-          const json = wf.ok ? await wf.json() : null;
-          if (json?.data) {
-            waveformData = json.data;
-            drawWaveform(json.data);
-          }
-        } catch {}
+      if (!state.track) {
+        ui.setStatus('Waiting for the next track');
+        ui.setConnection('loading', 'Idle');
+        ui.setLoading(false);
+        return;
       }
 
-      // هم‌ترازی با سرور
-      applyServerSync(data);
-    } catch (err) {
-      status.textContent = 'Sync error';
-      console.error(err);
+      ui.setConnection('connected', 'In sync');
+      ui.setTrack(state.track);
+      playbackSync.update(state);
+
+      const isTrackChange = currentTrackKey && currentTrackKey !== state.track.key;
+
+      if (isTrackChange) {
+        ui.setTrackTransition('Switching tracks…', true);
+      }
+
+      if (currentTrackKey !== state.track.key) {
+        currentTrackKey = state.track.key;
+
+        if (!isUserPaused) {
+          await beginPlayback(state.track.key);
+        }
+
+        window.setTimeout(() => {
+          ui.setTrackTransition('Synced to the live broadcast', false);
+        }, 260);
+      } else {
+        ui.setTrackTransition('Synced to the live broadcast', false);
+      }
+
+      ui.setStatus(elements.audio.paused ? 'Paused locally' : 'Playing live stream');
+    } catch (error) {
+      console.error(error);
+      ui.setConnection('disconnected', 'Retrying');
+      ui.setStatus('Connection lost, reconnecting…');
+      scheduleReconnect();
+    } finally {
+      ui.setLoading(false);
     }
   }
 
-  /* ------------------ polling برای sync ------------------ */
+  elements.playButton.addEventListener('click', async () => {
+    isUserPaused = false;
 
-  setInterval(syncPlaybackState, 2000);
+    if (currentTrackKey) {
+      await beginPlayback(currentTrackKey);
+    } else {
+      await syncPlaybackState();
+    }
+  });
+
+  elements.pauseButton.addEventListener('click', () => {
+    isUserPaused = true;
+    elements.audio.pause();
+    ui.setPlaying(false);
+    ui.setStatus('Paused locally');
+    ui.setConnection('loading', 'Paused');
+  });
+
+  elements.volumeSlider.addEventListener('input', () => {
+    const value = Number(elements.volumeSlider.value);
+    elements.audio.volume = value / 100;
+    elements.volumeValue.textContent = `${value}%`;
+  });
+
+  elements.audio.addEventListener('playing', () => {
+    ui.setPlaying(true);
+    ui.setConnection('connected', 'Live');
+    ui.setStatus('Playing live stream');
+  });
+
+  elements.audio.addEventListener('pause', () => {
+    if (!isUserPaused) {
+      return;
+    }
+
+    ui.setPlaying(false);
+  });
+
+  elements.audio.addEventListener('waiting', () => {
+    ui.setConnection('loading', 'Buffering');
+    ui.setStatus('Buffering stream…');
+  });
+
+  elements.audio.addEventListener('stalled', () => {
+    ui.setConnection('disconnected', 'Reconnecting');
+    ui.setStatus('Stream stalled, reconnecting…');
+    scheduleReconnect(900);
+  });
+
+  elements.audio.addEventListener('error', () => {
+    ui.setConnection('disconnected', 'Reconnecting');
+    ui.setStatus('Playback error, reconnecting…');
+    scheduleReconnect(1200);
+  });
+
+  elements.audio.addEventListener('ended', () => {
+    ui.setStatus('Waiting for next live track…');
+    ui.setConnection('loading', 'Transitioning');
+    scheduleReconnect(800);
+  });
+
+  window.setInterval(syncPlaybackState, 2000);
   syncPlaybackState();
 });

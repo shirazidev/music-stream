@@ -1,11 +1,17 @@
 import { Module } from '@nestjs/common';
-import { StreamController } from './controllers/stream.controller';
-import { S3Service } from './services/s3.service';
-import { PlaylistService } from './services/playlist.service';
+import { AppConfigModule } from './common/config/config.module';
+import { StorageModule } from './modules/storage/storage.module';
+import { PlaylistModule } from './modules/playlist/playlist.module';
+import { PlaybackModule } from './modules/playback/playback.module';
+import { StreamingModule } from './modules/streaming/streaming.module';
 
 @Module({
-  imports: [],
-  controllers: [StreamController],
-  providers: [S3Service, PlaylistService],
+  imports: [
+    AppConfigModule,
+    StorageModule,
+    PlaylistModule,
+    PlaybackModule,
+    StreamingModule,
+  ],
 })
 export class AppModule {}

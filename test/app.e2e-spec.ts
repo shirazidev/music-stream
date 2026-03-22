@@ -1,26 +1,45 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication, Logger } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { StreamController } from './../src/controllers/stream.controller';
-import { S3Service } from './../src/services/s3.service';
-import { PlaylistService } from './../src/services/playlist.service';
+import { StreamController } from '../src/modules/streaming/stream.controller';
+import { PlaybackEngine } from '../src/modules/playback/playback.engine';
+import { TrackRepository } from '../src/modules/storage/track.repository';
+import { StreamService } from '../src/modules/streaming/stream.service';
 
 describe('StreamController (e2e)', () => {
   let app: INestApplication<App>;
 
   beforeEach(async () => {
-    const mockS3Service = {
-      getTracks: () => [],
-      getTrackCount: () => 0,
-      onModuleInit: async () => {},
-    };
-
     const moduleFixture: TestingModule = await Test.createTestingModule({
       controllers: [StreamController],
       providers: [
-        { provide: S3Service, useValue: mockS3Service },
-        PlaylistService,
+        {
+          provide: PlaybackEngine,
+          useValue: {
+            getPlaybackState: jest.fn(async () => ({
+              currentTrack: null,
+              trackStartedAt: new Date('2024-01-01T00:00:00.000Z'),
+              elapsedMs: 0,
+              durationMs: null,
+              progress: null,
+            })),
+          },
+        },
+        {
+          provide: TrackRepository,
+          useValue: {
+            getCount: jest.fn(() => 0),
+          },
+        },
+        {
+          provide: StreamService,
+          useValue: {
+            handleStreamRequest: jest.fn(async (_req, res) => {
+              res.status(503).json({ status: 'idle', message: 'No tracks available' });
+            }),
+          },
+        },
       ],
     }).compile();
 
@@ -33,6 +52,16 @@ describe('StreamController (e2e)', () => {
   });
 
   it('/current-track (GET)', () => {
-    return request(app.getHttpServer()).get('/current-track').expect(200);
+    return request(app.getHttpServer())
+      .get('/current-track')
+      .expect(200)
+      .expect({ status: 'idle', track: null });
+  });
+
+  it('/stream (GET)', () => {
+    return request(app.getHttpServer())
+      .get('/stream')
+      .expect(503)
+      .expect({ status: 'idle', message: 'No tracks available' });
   });
 });

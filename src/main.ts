@@ -1,20 +1,21 @@
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
-import dotenv from 'dotenv';
-
-dotenv.config();
+import { Logger } from '@nestjs/common';
+import { AppModule } from './app.module';
+import { AppConfigService } from './common/config/app-config.service';
 
 async function bootstrap() {
+  const logger = new Logger('Bootstrap');
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const config = app.get(AppConfigService);
 
   app.setBaseViewsDir(join(__dirname, 'views'));
   app.setViewEngine('ejs');
   app.useStaticAssets(join(process.cwd(), 'public'));
 
-  const port = process.env.PORT ?? 3000;
+  const port = config.port;
   await app.listen(port);
-  console.log(`Music stream server running on http://localhost:${port}`);
+  logger.log(`Music stream server running on http://localhost:${port}`);
 }
 bootstrap();

@@ -1,0 +1,24 @@
+import { Injectable } from '@nestjs/common';
+import dotenv from 'dotenv';
+import type { S3Config } from './s3.config';
+
+dotenv.config();
+
+@Injectable()
+export class AppConfigService {
+  get port(): number {
+    return Number(process.env.PORT ?? 3000);
+  }
+
+  get s3(): S3Config {
+    return {
+      endpoint: process.env.S3_ENDPOINT ?? '',
+      region: process.env.AWS_REGION ?? 'us-east-1',
+      bucketName: process.env.S3_BUCKET_NAME ?? '',
+      musicPrefix: process.env.S3_MUSIC_PREFIX ?? 'music/',
+      forcePathStyle: process.env.S3_FORCE_PATH_STYLE === 'true',
+      accessKeyId: process.env.AWS_ACCESS_KEY_ID ?? '',
+      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY ?? '',
+    };
+  }
+}
