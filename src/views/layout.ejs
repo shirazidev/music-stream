@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title><%= pageTitle || 'Live Music Radio' %></title>
+  <meta name="theme-color" content="#090812" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
   <meta
     name="description"
     content="A minimal live radio player streaming synchronized music to every listener."
@@ -18,5 +22,18 @@
   </div>
 
   <script type="module" src="/js/player.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' })
+          .then(registration => {
+            console.log('PWA ServiceWorker registered successfully!');
+          })
+          .catch(err => {
+            console.error('PWA ServiceWorker registration failed: ', err);
+          });
+      });
+    }
+  </script>
 </body>
 </html>

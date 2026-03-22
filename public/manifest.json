@@ -1,0 +1,17 @@
+{
+  "name": "Live Music Radio",
+  "short_name": "Radio",
+  "description": "A minimal, synchronized live radio player.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090812",
+  "theme_color": "#090812",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "192x192 256x256 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

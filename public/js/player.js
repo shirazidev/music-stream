@@ -39,8 +39,12 @@ function createUi(elements, progressBar) {
   }
 
   function setStatus(message) {
-    elements.statusMessage.textContent = message;
-    elements.playbackStatus.textContent = message;
+    if (elements.statusMessage) {
+      elements.statusMessage.textContent = message;
+    }
+    if (elements.playbackStatus) {
+      elements.playbackStatus.textContent = message;
+    }
   }
 
   function setTrack(track) {
