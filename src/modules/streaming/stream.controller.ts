@@ -30,6 +30,11 @@ export class StreamController {
     });
   }
 
+  @Get('/embed/player')
+  getEmbedPlayer(@Res() res: Response): void {
+    res.render('embed/player');
+  }
+
   @Get('/stream')
   async stream(@Req() req: Request, @Res() res: Response): Promise<void> {
     await this.streamService.handleStreamRequest(req, res);
