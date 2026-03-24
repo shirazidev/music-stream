@@ -23,6 +23,7 @@ export class StreamService {
   private readonly logger = new Logger(StreamService.name);
   private listenersCount = 0;
   private readonly listenersObservers = new Set<(count: number) => void>();
+  private lastSkipTriggerAt = 0;
 
   constructor(
     private readonly playbackEngine: PlaybackEngine,
@@ -54,6 +55,42 @@ export class StreamService {
     }
   }
 
+  private isClientAbortError(err: unknown): boolean {
+    const message =
+      err instanceof Error
+        ? err.message
+        : typeof err === 'string'
+          ? err
+          : '';
+    const rawCode =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? (err as { code?: unknown }).code
+        : '';
+    const code = typeof rawCode === 'string' ? rawCode : '';
+
+    const signature = `${code} ${message}`.toLowerCase();
+
+    return (
+      signature.includes('aborted') ||
+      signature.includes('aborterror') ||
+      signature.includes('econnreset') ||
+      signature.includes('premature close') ||
+      signature.includes('socket hang up')
+    );
+  }
+
+  private requestTrackSkip(reason: string): void {
+    const now = Date.now();
+    if (now - this.lastSkipTriggerAt < 2000) {
+      this.logger.warn(`Skip suppressed (cooldown): ${reason}`);
+      return;
+    }
+
+    this.lastSkipTriggerAt = now;
+    this.logger.warn(`Skipping to next track: ${reason}`);
+    void this.playbackEngine.skipToNext();
+  }
+
   async handleStreamRequest(req: Request, res: Response): Promise<void> {
     const state = await this.playbackEngine.getPlaybackState();
     const track = state.currentTrack;
@@ -69,7 +106,7 @@ export class StreamService {
       this.logger.error(
         `Unsafe header characters in track key — skipping: "${track.name}"`,
       );
-      await this.playbackEngine.skipToNext();
+      this.requestTrackSkip('unsafe track key in response header');
       res
         .status(500)
         .json({ status: 'error', message: 'Invalid track metadata' });
@@ -106,7 +143,7 @@ export class StreamService {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Failed to open S3 stream: ${message}`);
-      await this.playbackEngine.skipToNext();
+      this.requestTrackSkip(`failed to open stream for track "${track.name}"`);
       res
         .status(500)
         .json({ status: 'error', message: 'Unable to stream track' });
@@ -135,18 +172,28 @@ export class StreamService {
 
     // 0-1 range probes are browser capability checks, not active listeners.
     const countsAsListener = range.chunkSize > 2;
+    let requestClosed = false;
+
     if (countsAsListener) {
       this.setListenersCount(this.listenersCount + 1);
     }
 
     // Attach stream event handlers BEFORE piping
     s3Stream.on('error', (err: Error) => {
+      if (requestClosed || this.isClientAbortError(err)) {
+        this.logger.debug(`Stream closed by client: ${err.message}`);
+        return;
+      }
+
       this.logger.error(`S3 stream error mid-flight: ${err.message}`);
-      void this.playbackEngine.skipToNext();
+      this.requestTrackSkip(
+        `mid-flight stream error for track "${track.name}"`,
+      );
       if (!res.writableEnded) res.end();
     });
 
     req.on('close', () => {
+      requestClosed = true;
       if (countsAsListener) {
         this.setListenersCount(this.listenersCount - 1);
       }
