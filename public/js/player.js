@@ -32,6 +32,7 @@ function getElements() {
     connectionBadge: playerRoot.querySelector('[data-connection-badge]'),
     connectionLabel: playerRoot.querySelector('[data-connection-label]'),
     progressFill: playerRoot.querySelector('[data-progress-fill]'),
+    linearVisualizer: playerRoot.querySelector('[data-linear-visualizer]'),
     currentTime: playerRoot.querySelector('[data-current-time]'),
     totalTime: playerRoot.querySelector('[data-total-time]'),
     trackDuration: playerRoot.querySelector('[data-track-duration]'),
@@ -71,7 +72,8 @@ function createUi(elements, progressBar) {
 
   function setTrack(track) {
     const metadata = track?.metadata ?? {};
-    const trackTitle = track?.metadata?.title ?? track?.name ?? 'No track available';
+    const trackTitle =
+      track?.metadata?.title ?? track?.name ?? 'No track available';
     elements.trackName.textContent = trackTitle;
     if (elements.queueCurrent) {
       elements.queueCurrent.textContent = trackTitle;
@@ -83,7 +85,7 @@ function createUi(elements, progressBar) {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: trackTitle,
         artist: 'shirazidev radio',
-        album: metadata.album ?? 'Live Stream'
+        album: metadata.album ?? 'Live Stream',
       });
     }
   }
@@ -95,14 +97,21 @@ function createUi(elements, progressBar) {
   }
 
   function setQueue(previousTrack, currentTrack, nextTrack) {
-    const getTitle = (track, fallback) => track?.metadata?.title ?? track?.name ?? fallback;
+    const getTitle = (track, fallback) =>
+      track?.metadata?.title ?? track?.name ?? fallback;
 
     if (elements.queuePrevious) {
-      elements.queuePrevious.textContent = getTitle(previousTrack, 'No previous track');
+      elements.queuePrevious.textContent = getTitle(
+        previousTrack,
+        'No previous track',
+      );
     }
 
     if (elements.queueCurrent) {
-      elements.queueCurrent.textContent = getTitle(currentTrack, 'No track available');
+      elements.queueCurrent.textContent = getTitle(
+        currentTrack,
+        'No track available',
+      );
     }
 
     if (elements.queueNext) {
@@ -189,15 +198,22 @@ document.addEventListener('DOMContentLoaded', () => {
   let lastReconnectAttemptMs = 0;
   let reconnectTimer = null;
   let listenersSocket = null;
+  const listenerSessionStorageKey = 'music-stream-listener-id';
+  let visualizerBars = [];
 
   const isIOS =
     /iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isMobileViewport = window.matchMedia('(max-width: 768px)').matches;
-  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const prefersReducedMotion = window.matchMedia(
+    '(prefers-reduced-motion: reduce)',
+  ).matches;
+  const isDesktopViewport = window.matchMedia('(min-width: 641px)').matches;
   const visualizerLiteMode = isIOS || isMobileViewport || prefersReducedMotion;
   const visualizerDisabled = prefersReducedMotion;
   const visualizerFrameMs = visualizerLiteMode ? 75 : 34;
+  const linearVisualizerBarCount =
+    !visualizerLiteMode && isDesktopViewport ? 28 : 18;
 
   if (visualizerLiteMode) {
     document.body.classList.add('visualizer-lite');
@@ -223,9 +239,51 @@ document.addEventListener('DOMContentLoaded', () => {
   playbackSync.start();
   ui.setLoading(true);
 
+  function initializeLinearVisualizer() {
+    if (!elements.linearVisualizer) {
+      return;
+    }
+
+    elements.linearVisualizer.innerHTML = '';
+    visualizerBars = Array.from(
+      { length: linearVisualizerBarCount },
+      (_, index) => {
+        const bar = document.createElement('span');
+        bar.className = 'linear-visualizer-bar';
+        bar.style.setProperty('--bar-index', String(index));
+        elements.linearVisualizer.appendChild(bar);
+        return bar;
+      },
+    );
+  }
+
   function buildStreamUrl(trackKey, trackToken) {
-    const tokenSuffix = trackToken ? `&token=${encodeURIComponent(trackToken)}` : '';
-    return `${streamUrl}?track=${encodeURIComponent(trackKey)}${tokenSuffix}`;
+    const tokenSuffix = trackToken
+      ? `&token=${encodeURIComponent(trackToken)}`
+      : '';
+    const listenerClientId = getListenerClientId();
+    const clientSuffix = listenerClientId
+      ? `&clientId=${encodeURIComponent(listenerClientId)}`
+      : '';
+    return `${streamUrl}?track=${encodeURIComponent(trackKey)}${tokenSuffix}${clientSuffix}`;
+  }
+
+  function getListenerClientId() {
+    try {
+      const existingId = window.localStorage.getItem(listenerSessionStorageKey);
+      if (existingId) {
+        return existingId;
+      }
+
+      const generatedId =
+        window.crypto?.randomUUID?.() ??
+        `listener-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+      window.localStorage.setItem(listenerSessionStorageKey, generatedId);
+      return generatedId;
+    } catch {
+      return `listener-fallback-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    }
   }
 
   function getTrackToken(trackKey, startedAt) {
@@ -237,10 +295,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function setBeatVars(spectrum, shiftPx, transient) {
-    const low = Math.min(Math.max(spectrum.low, 0), 1);
-    const mid = Math.min(Math.max(spectrum.mid, 0), 1);
-    const high = Math.min(Math.max(spectrum.high, 0), 1);
-    const overall = Math.min(Math.max(spectrum.overall, 0), 1);
+    const intensityBoost = visualizerLiteMode ? 1.35 : 1.6;
+    const low = Math.min(Math.max(spectrum.low * intensityBoost, 0), 1);
+    const mid = Math.min(Math.max(spectrum.mid * intensityBoost, 0), 1);
+    const high = Math.min(Math.max(spectrum.high * intensityBoost, 0), 1);
+    const overall = Math.min(Math.max(spectrum.overall * intensityBoost, 0), 1);
 
     const minDelta = visualizerLiteMode ? 0.03 : 0.015;
     const isUnchanged =
@@ -248,7 +307,8 @@ document.addEventListener('DOMContentLoaded', () => {
       Math.abs(mid - lastAppliedSpectrum.mid) < minDelta &&
       Math.abs(high - lastAppliedSpectrum.high) < minDelta &&
       Math.abs(overall - lastAppliedSpectrum.overall) < minDelta &&
-      Math.abs(shiftPx - lastAppliedSpectrum.shift) < (visualizerLiteMode ? 0.9 : 0.4) &&
+      Math.abs(shiftPx - lastAppliedSpectrum.shift) <
+        (visualizerLiteMode ? 0.9 : 0.4) &&
       Math.abs(transient - lastAppliedSpectrum.transient) < minDelta;
 
     if (isUnchanged) {
@@ -265,13 +325,25 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     document.body.classList.add('beat-reactive');
-    document.documentElement.style.setProperty('--beat-intensity', overall.toFixed(3));
-    document.documentElement.style.setProperty('--beat-shift', `${shiftPx.toFixed(2)}px`);
-    document.documentElement.style.setProperty('--beat-glow', (0.15 + overall * 0.85).toFixed(3));
+    document.documentElement.style.setProperty(
+      '--beat-intensity',
+      overall.toFixed(3),
+    );
+    document.documentElement.style.setProperty(
+      '--beat-shift',
+      `${shiftPx.toFixed(2)}px`,
+    );
+    document.documentElement.style.setProperty(
+      '--beat-glow',
+      (0.15 + overall * 0.85).toFixed(3),
+    );
     document.documentElement.style.setProperty('--band-low', low.toFixed(3));
     document.documentElement.style.setProperty('--band-mid', mid.toFixed(3));
     document.documentElement.style.setProperty('--band-high', high.toFixed(3));
-    document.documentElement.style.setProperty('--rhythm-hit', Math.min(Math.max(transient, 0), 1).toFixed(3));
+    document.documentElement.style.setProperty(
+      '--rhythm-hit',
+      Math.min(Math.max(transient, 0), 1).toFixed(3),
+    );
   }
 
   function resetBeatVars() {
@@ -291,6 +363,50 @@ document.addEventListener('DOMContentLoaded', () => {
       shift: -999,
       transient: -1,
     };
+    resetLinearVisualizer();
+  }
+
+  function updateLinearVisualizer(data) {
+    if (!visualizerBars.length || !data?.length) {
+      return;
+    }
+
+    const binsPerBar = Math.max(
+      1,
+      Math.floor(data.length / visualizerBars.length),
+    );
+    const midpoint = (visualizerBars.length - 1) / 2;
+
+    visualizerBars.forEach((bar, index) => {
+      const start = index * binsPerBar;
+      const end =
+        index === visualizerBars.length - 1 ? data.length : start + binsPerBar;
+      const level = averageBand(data, start, end);
+      const distanceFromCenter =
+        Math.abs(index - midpoint) / Math.max(1, midpoint);
+      const waveEnvelope = 1 - distanceFromCenter * 0.45;
+      const easedLevel = Math.min(1, 0.06 + level * 1.15 * waveEnvelope);
+      const previousLevel = Number.parseFloat(
+        bar.style.getPropertyValue('--bar-level') || '0.08',
+      );
+      const smoothedLevel = previousLevel * 0.45 + easedLevel * 0.55;
+      bar.style.setProperty('--bar-level', smoothedLevel.toFixed(3));
+      bar.style.setProperty(
+        '--bar-glow',
+        Math.min(1, smoothedLevel * 0.75).toFixed(3),
+      );
+    });
+  }
+
+  function resetLinearVisualizer() {
+    if (!visualizerBars.length) {
+      return;
+    }
+
+    visualizerBars.forEach((bar) => {
+      bar.style.setProperty('--bar-level', '0.06');
+      bar.style.setProperty('--bar-glow', '0');
+    });
   }
 
   function averageBand(data, start, end) {
@@ -399,16 +515,21 @@ document.addEventListener('DOMContentLoaded', () => {
         (mid - previousMid) * 1.7,
       );
 
-      smoothedSpectrum.low = smoothedSpectrum.low * 0.74 + low * 0.26;
-      smoothedSpectrum.mid = smoothedSpectrum.mid * 0.76 + mid * 0.24;
-      smoothedSpectrum.high = smoothedSpectrum.high * 0.8 + high * 0.2;
-      smoothedSpectrum.overall = smoothedSpectrum.overall * 0.72 + overall * 0.28;
+      smoothedSpectrum.low = smoothedSpectrum.low * 0.62 + low * 0.38;
+      smoothedSpectrum.mid = smoothedSpectrum.mid * 0.66 + mid * 0.34;
+      smoothedSpectrum.high = smoothedSpectrum.high * 0.72 + high * 0.28;
+      smoothedSpectrum.overall =
+        smoothedSpectrum.overall * 0.64 + overall * 0.36;
 
-      rhythmHit = Math.max(transient, rhythmHit * 0.84);
+      rhythmHit = Math.max(transient * 1.2, rhythmHit * 0.8);
 
       // Bass drives vertical pulse, mids and highs add subtle counter-motion.
-      const shift = -14 * smoothedSpectrum.low + 4 * smoothedSpectrum.mid - 2.5 * smoothedSpectrum.high;
+      const shift =
+        -20 * smoothedSpectrum.low +
+        6 * smoothedSpectrum.mid -
+        3.5 * smoothedSpectrum.high;
       setBeatVars(smoothedSpectrum, shift, rhythmHit);
+      updateLinearVisualizer(beatDataArray);
 
       beatRafId = window.requestAnimationFrame(renderBeat);
     };
@@ -487,13 +608,16 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      const likelyStarved = elements.audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA;
+      const likelyStarved =
+        elements.audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA;
       if (!likelyStarved) {
         return;
       }
 
       lastReconnectAttemptMs = now;
-      beginPlayback(currentTrackKey, currentTrackToken, { forceReload: true }).catch(() => {});
+      beginPlayback(currentTrackKey, currentTrackToken, {
+        forceReload: true,
+      }).catch(() => {});
     }, delayMs);
   }
 
@@ -508,8 +632,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const { forceReload = false } = options;
     const streamSource = buildStreamUrl(trackKey, trackToken);
-    const normalizedStreamSource = new URL(streamSource, window.location.href).href;
-    const shouldReloadSource = forceReload || elements.audio.src !== normalizedStreamSource;
+    const normalizedStreamSource = new URL(streamSource, window.location.href)
+      .href;
+    const shouldReloadSource =
+      forceReload || elements.audio.src !== normalizedStreamSource;
 
     isStartingPlayback = true;
     ui.setPlayPending(true, 'Connecting...');
@@ -573,7 +699,8 @@ document.addEventListener('DOMContentLoaded', () => {
       playbackSync.update(state);
 
       const nextTrackToken = getTrackToken(state.track.key, state.startedAt);
-      const isTrackChange = currentTrackToken && currentTrackToken !== nextTrackToken;
+      const isTrackChange =
+        currentTrackToken && currentTrackToken !== nextTrackToken;
 
       if (isTrackChange) {
         ui.setTrackTransition('Switching tracks…', true);
@@ -595,7 +722,9 @@ document.addEventListener('DOMContentLoaded', () => {
         ui.setTrackTransition('Synced to the live broadcast', false);
       }
 
-      ui.setStatus(elements.audio.paused ? 'Paused locally' : 'Playing live stream');
+      ui.setStatus(
+        elements.audio.paused ? 'Paused locally' : 'Playing live stream',
+      );
 
       const remainingMs = (state.durationMs ?? 0) - (state.elapsedMs ?? 0);
       const nextDelay = remainingMs > 0 && remainingMs < 2500 ? 450 : 2000;
@@ -657,7 +786,11 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   elements.audio.addEventListener('timeupdate', () => {
-    if (isUserPaused || !Number.isFinite(elements.audio.duration) || elements.audio.duration <= 0) {
+    if (
+      isUserPaused ||
+      !Number.isFinite(elements.audio.duration) ||
+      elements.audio.duration <= 0
+    ) {
       return;
     }
 
@@ -746,6 +879,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  initializeLinearVisualizer();
+  resetLinearVisualizer();
   connectListenersSocketWithRetry();
 
   window.addEventListener('beforeunload', () => {

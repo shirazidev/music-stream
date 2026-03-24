@@ -23,6 +23,7 @@ export class StreamService {
   private readonly logger = new Logger(StreamService.name);
   private listenersCount = 0;
   private readonly listenersObservers = new Set<(count: number) => void>();
+  private readonly activeListenerSessions = new Map<string, number>();
   private lastSkipTriggerAt = 0;
 
   constructor(
@@ -55,13 +56,52 @@ export class StreamService {
     }
   }
 
+  private resolveListenerSessionId(req: Request): string {
+    const rawClientId = req.query.clientId;
+    const clientId =
+      typeof rawClientId === 'string'
+        ? rawClientId.trim()
+        : Array.isArray(rawClientId) && typeof rawClientId[0] === 'string'
+          ? rawClientId[0].trim()
+          : '';
+
+    if (clientId) {
+      return clientId.slice(0, 128);
+    }
+
+    const ip = req.ip || req.socket.remoteAddress || 'unknown-ip';
+    const userAgent = req.get('user-agent') || 'unknown-agent';
+    return `${ip}:${userAgent}`.slice(0, 256);
+  }
+
+  private addListenerSession(sessionId: string): void {
+    const activeRequests = this.activeListenerSessions.get(sessionId) ?? 0;
+    this.activeListenerSessions.set(sessionId, activeRequests + 1);
+
+    if (activeRequests === 0) {
+      this.setListenersCount(this.activeListenerSessions.size);
+    }
+  }
+
+  private removeListenerSession(sessionId: string): void {
+    const activeRequests = this.activeListenerSessions.get(sessionId);
+
+    if (!activeRequests) {
+      return;
+    }
+
+    if (activeRequests <= 1) {
+      this.activeListenerSessions.delete(sessionId);
+    } else {
+      this.activeListenerSessions.set(sessionId, activeRequests - 1);
+    }
+
+    this.setListenersCount(this.activeListenerSessions.size);
+  }
+
   private isClientAbortError(err: unknown): boolean {
     const message =
-      err instanceof Error
-        ? err.message
-        : typeof err === 'string'
-          ? err
-          : '';
+      err instanceof Error ? err.message : typeof err === 'string' ? err : '';
     const rawCode =
       typeof err === 'object' && err !== null && 'code' in err
         ? (err as { code?: unknown }).code
@@ -172,10 +212,13 @@ export class StreamService {
 
     // 0-1 range probes are browser capability checks, not active listeners.
     const countsAsListener = range.chunkSize > 2;
+    const listenerSessionId = countsAsListener
+      ? this.resolveListenerSessionId(req)
+      : null;
     let requestClosed = false;
 
-    if (countsAsListener) {
-      this.setListenersCount(this.listenersCount + 1);
+    if (listenerSessionId) {
+      this.addListenerSession(listenerSessionId);
     }
 
     // Attach stream event handlers BEFORE piping
@@ -193,9 +236,13 @@ export class StreamService {
     });
 
     req.on('close', () => {
+      if (requestClosed) {
+        return;
+      }
+
       requestClosed = true;
-      if (countsAsListener) {
-        this.setListenersCount(this.listenersCount - 1);
+      if (listenerSessionId) {
+        this.removeListenerSession(listenerSessionId);
       }
       s3Stream.destroy();
     });
