@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120" role="img" aria-labelledby="title desc" shape-rendering="crispEdges">
+  <title id="title">Minimal Pixel-Art Haft-Seen</title>
+  <desc id="desc">A minimal pixel-art Haft-Seen arrangement with candles, mirror, sabzeh, apples, garlic, sumac, vinegar, samanu, senjed, fish bowl, eggs, hyacinth, and book.</desc>
+
+  <rect width="320" height="120" fill="#161a1f"/>
+  <rect x="0" y="68" width="320" height="52" fill="#2a3240"/>
+  <rect x="0" y="84" width="320" height="4" fill="#39485c"/>
+
+  <!-- Candles -->
+  <g>
+    <rect x="34" y="40" width="8" height="22" fill="#f1f1ec"/>
+    <rect x="36" y="36" width="4" height="4" fill="#ffd166"/>
+    <rect x="36" y="34" width="4" height="2" fill="#ff8f3f"/>
+
+    <rect x="278" y="40" width="8" height="22" fill="#f1f1ec"/>
+    <rect x="280" y="36" width="4" height="4" fill="#ffd166"/>
+    <rect x="280" y="34" width="4" height="2" fill="#ff8f3f"/>
+  </g>
+
+  <!-- Mirror -->
+  <g>
+    <rect x="144" y="38" width="32" height="24" fill="#b8a17f"/>
+    <rect x="148" y="42" width="24" height="16" fill="#8dd7ef"/>
+    <rect x="150" y="44" width="6" height="4" fill="#dff7ff"/>
+  </g>
+
+  <!-- Left side extras: book + eggs + sonbol -->
+  <g>
+    <rect x="14" y="86" width="24" height="12" fill="#30583a"/>
+    <rect x="16" y="88" width="20" height="8" fill="#e9e0bf"/>
+
+    <rect x="44" y="92" width="6" height="8" fill="#f0e5d2"/>
+    <rect x="52" y="92" width="6" height="8" fill="#dce9f0"/>
+    <rect x="60" y="92" width="6" height="8" fill="#f0ead3"/>
+
+    <rect x="70" y="82" width="2" height="14" fill="#5e9251"/>
+    <rect x="66" y="74" width="10" height="8" fill="#8e69c6"/>
+    <rect x="68" y="72" width="6" height="2" fill="#a684da"/>
+  </g>
+
+  <!-- Seven S items in minimal pixel bowls -->
+  <!-- Sabzeh -->
+  <g>
+    <rect x="86" y="94" width="24" height="6" fill="#4a6c4a"/>
+    <rect x="88" y="88" width="20" height="6" fill="#79c46f"/>
+    <rect x="90" y="84" width="16" height="4" fill="#92dc88"/>
+  </g>
+
+  <!-- Samanu -->
+  <g>
+    <rect x="114" y="94" width="20" height="6" fill="#8c7456"/>
+    <rect x="116" y="90" width="16" height="4" fill="#b98a5e"/>
+  </g>
+
+  <!-- Senjed -->
+  <g>
+    <rect x="138" y="94" width="18" height="6" fill="#6b5446"/>
+    <rect x="140" y="90" width="4" height="4" fill="#a67a5a"/>
+    <rect x="146" y="90" width="4" height="4" fill="#b38662"/>
+    <rect x="152" y="90" width="2" height="4" fill="#9b6f51"/>
+  </g>
+
+  <!-- Seer -->
+  <g>
+    <rect x="160" y="94" width="18" height="6" fill="#7b7b72"/>
+    <rect x="162" y="90" width="6" height="4" fill="#ece9df"/>
+    <rect x="170" y="90" width="6" height="4" fill="#e2dfd6"/>
+  </g>
+
+  <!-- Seeb -->
+  <g>
+    <rect x="182" y="94" width="20" height="6" fill="#6f4747"/>
+    <rect x="184" y="88" width="6" height="6" fill="#cf4b4b"/>
+    <rect x="192" y="88" width="6" height="6" fill="#cf4040"/>
+  </g>
+
+  <!-- Serkeh -->
+  <g>
+    <rect x="206" y="84" width="8" height="16" fill="#7fb2c2"/>
+    <rect x="208" y="80" width="4" height="4" fill="#9bc7d4"/>
+    <rect x="207" y="94" width="6" height="5" fill="#8f5b33"/>
+  </g>
+
+  <!-- Somagh -->
+  <g>
+    <rect x="218" y="94" width="16" height="6" fill="#4d3b44"/>
+    <rect x="220" y="90" width="12" height="4" fill="#7f2d3a"/>
+  </g>
+
+  <!-- Goldfish bowl -->
+  <g>
+    <rect x="240" y="82" width="28" height="18" fill="#6cb7d4"/>
+    <rect x="242" y="84" width="24" height="4" fill="#c0ecff"/>
+    <rect x="248" y="92" width="8" height="4" fill="#ffb347"/>
+    <rect x="256" y="92" width="3" height="4" fill="#ffb347"/>
+    <rect x="254" y="91" width="1" height="1" fill="#22313d"/>
+  </g>
+</svg>
