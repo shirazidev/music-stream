@@ -135,6 +135,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const streamUrl = elements.playerRoot.dataset.streamUrl;
 
   let currentTrackKey = null;
+  let currentTrackToken = null;
   let pollTimer = null;
   let isUserPaused = false;
   let isSyncInFlight = false;
@@ -162,6 +163,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   let rhythmHit = 0;
   let isStartingPlayback = false;
+  let lastReconnectAttemptMs = 0;
 
   const isIOS =
     /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -196,8 +198,17 @@ document.addEventListener('DOMContentLoaded', () => {
   playbackSync.start();
   ui.setLoading(true);
 
-  function buildStreamUrl(trackKey) {
-    return `${streamUrl}?track=${encodeURIComponent(trackKey)}&t=${Date.now()}`;
+  function buildStreamUrl(trackKey, trackToken) {
+    const tokenSuffix = trackToken ? `&token=${encodeURIComponent(trackToken)}` : '';
+    return `${streamUrl}?track=${encodeURIComponent(trackKey)}${tokenSuffix}`;
+  }
+
+  function getTrackToken(trackKey, startedAt) {
+    if (!trackKey) {
+      return null;
+    }
+
+    return startedAt ? `${trackKey}:${startedAt}` : trackKey;
   }
 
   function setBeatVars(spectrum, shiftPx, transient) {
@@ -397,7 +408,7 @@ document.addEventListener('DOMContentLoaded', () => {
     resetBeatVars();
   }
 
-  async function beginPlayback(trackKey) {
+  async function beginPlayback(trackKey, trackToken, options = {}) {
     if (!trackKey) {
       return;
     }
@@ -406,12 +417,20 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    const { forceReload = false } = options;
+    const streamSource = buildStreamUrl(trackKey, trackToken);
+    const normalizedStreamSource = new URL(streamSource, window.location.href).href;
+    const shouldReloadSource = forceReload || elements.audio.src !== normalizedStreamSource;
+
     isStartingPlayback = true;
     ui.setPlayPending(true, 'Connecting...');
 
-    elements.audio.src = buildStreamUrl(trackKey);
-
     try {
+      if (shouldReloadSource) {
+        elements.audio.src = streamSource;
+        elements.audio.load();
+      }
+
       await elements.audio.play();
       await startBeatReactiveWallpaper();
       ui.setPlaying(true);
@@ -463,18 +482,20 @@ document.addEventListener('DOMContentLoaded', () => {
       ui.setListeners(state.listeners);
       playbackSync.update(state);
 
-      const isTrackChange = currentTrackKey && currentTrackKey !== state.track.key;
+      const nextTrackToken = getTrackToken(state.track.key, state.startedAt);
+      const isTrackChange = currentTrackToken && currentTrackToken !== nextTrackToken;
 
       if (isTrackChange) {
         ui.setTrackTransition('Switching tracks…', true);
       }
 
-      if (currentTrackKey !== state.track.key) {
+      if (currentTrackToken !== nextTrackToken) {
         currentTrackKey = state.track.key;
+        currentTrackToken = nextTrackToken;
         handoffTriggeredForTrack = false;
 
         if (!isUserPaused) {
-          await beginPlayback(state.track.key);
+          await beginPlayback(state.track.key, nextTrackToken);
         }
 
         window.setTimeout(() => {
@@ -508,7 +529,7 @@ document.addEventListener('DOMContentLoaded', () => {
     isUserPaused = false;
 
     if (currentTrackKey) {
-      await beginPlayback(currentTrackKey);
+      await beginPlayback(currentTrackKey, currentTrackToken);
     } else {
       ui.setPlayPending(true, 'Syncing...');
       await syncPlaybackState();
@@ -578,6 +599,15 @@ document.addEventListener('DOMContentLoaded', () => {
   elements.audio.addEventListener('stalled', () => {
     ui.setConnection('disconnected', 'Reconnecting');
     ui.setStatus('Stream stalled, reconnecting…');
+
+    if (!isUserPaused && currentTrackKey) {
+      const now = Date.now();
+      if (now - lastReconnectAttemptMs > 5000) {
+        lastReconnectAttemptMs = now;
+        beginPlayback(currentTrackKey, currentTrackToken, { forceReload: true }).catch(() => {});
+      }
+    }
+
     scheduleNextPoll(400);
   });
 
@@ -585,6 +615,15 @@ document.addEventListener('DOMContentLoaded', () => {
     stopBeatReactiveWallpaper();
     ui.setConnection('disconnected', 'Reconnecting');
     ui.setStatus('Playback error, reconnecting…');
+
+    if (!isUserPaused && currentTrackKey) {
+      const now = Date.now();
+      if (now - lastReconnectAttemptMs > 5000) {
+        lastReconnectAttemptMs = now;
+        beginPlayback(currentTrackKey, currentTrackToken, { forceReload: true }).catch(() => {});
+      }
+    }
+
     scheduleNextPoll(500);
   });
 
@@ -613,7 +652,7 @@ document.addEventListener('DOMContentLoaded', () => {
       navigator.mediaSession.setActionHandler('play', async () => {
         isUserPaused = false;
         if (currentTrackKey) {
-          await beginPlayback(currentTrackKey);
+          await beginPlayback(currentTrackKey, currentTrackToken);
         } else {
           await syncPlaybackState();
         }

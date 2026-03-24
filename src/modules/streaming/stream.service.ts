@@ -61,9 +61,12 @@ export class StreamService {
       return;
     }
 
-    this.logger.log(
-      `Streaming "${track.name}" bytes ${range.start}-${range.end} (${range.chunkSize} bytes)`,
-    );
+    const streamMessage = `Streaming "${track.name}" bytes ${range.start}-${range.end} (${range.chunkSize} bytes)`;
+    if (range.chunkSize <= 2) {
+      this.logger.debug(streamMessage);
+    } else {
+      this.logger.log(streamMessage);
+    }
 
     let s3Stream: Readable;
 
