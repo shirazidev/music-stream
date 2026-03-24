@@ -21,6 +21,7 @@ export class PlaylistService {
   private queue: Track[] = [];
   private currentIndex = 0;
   private currentTrack: Track | null = null;
+  private previousTrack: Track | null = null;
   private lastPlayedKey: string | null = null;
 
   constructor(
@@ -50,6 +51,18 @@ export class PlaylistService {
     return this.advance();
   }
 
+  getPreviousTrack(): Track | null {
+    return this.previousTrack;
+  }
+
+  getUpcomingTrack(): Track | null {
+    if (this.currentIndex < 0 || this.currentIndex >= this.queue.length) {
+      return null;
+    }
+
+    return this.queue[this.currentIndex] ?? null;
+  }
+
   // ─── Internal ──────────────────────────────────────────────────────────────
 
   private advance(): Track | null {
@@ -68,6 +81,7 @@ export class PlaylistService {
     if (this.queue.length === 0) return null;
 
     const track = this.queue[this.currentIndex++];
+    this.previousTrack = this.currentTrack;
     this.currentTrack = track;
     this.lastPlayedKey = track.key;
 

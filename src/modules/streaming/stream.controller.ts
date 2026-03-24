@@ -24,6 +24,8 @@ export class StreamController {
     const state = await this.playbackEngine.getPlaybackState();
     res.render('index', {
       currentTrack: state.currentTrack?.name ?? null,
+      previousTrack: state.previousTrack?.name ?? null,
+      nextTrack: state.nextTrack?.name ?? null,
       trackCount: this.trackRepository.getCount(),
       listenersCount: this.streamService.getListenersCount(),
       version,
@@ -56,6 +58,8 @@ export class StreamController {
       durationMs: state.durationMs,
       progress: state.progress,
       track: state.currentTrack,
+      previousTrack: state.previousTrack,
+      nextTrack: state.nextTrack,
       listeners: this.streamService.getListenersCount(),
     };
   }
@@ -77,6 +81,8 @@ export class StreamController {
       progress: state.progress,
       streamUrl: `/stream?track=${encodeURIComponent(state.currentTrack.key)}`,
       track: state.currentTrack,
+      previousTrack: state.previousTrack,
+      nextTrack: state.nextTrack,
       listeners: this.streamService.getListenersCount(),
     };
   }

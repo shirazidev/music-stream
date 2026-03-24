@@ -22,6 +22,9 @@ function getElements() {
     trackName: playerRoot.querySelector('[data-track-name]'),
     trackArtist: playerRoot.querySelector('[data-track-artist]'),
     trackAlbum: playerRoot.querySelector('[data-track-album]'),
+    queuePrevious: playerRoot.querySelector('[data-queue-previous]'),
+    queueCurrent: playerRoot.querySelector('[data-queue-current]'),
+    queueNext: playerRoot.querySelector('[data-queue-next]'),
     listenersCount: playerRoot.querySelector('[data-listeners-count]'),
     trackTransition: playerRoot.querySelector('[data-track-transition]'),
     playbackStatus: playerRoot.querySelector('[data-playback-status]'),
@@ -70,6 +73,9 @@ function createUi(elements, progressBar) {
     const metadata = track?.metadata ?? {};
     const trackTitle = track?.metadata?.title ?? track?.name ?? 'No track available';
     elements.trackName.textContent = trackTitle;
+    if (elements.queueCurrent) {
+      elements.queueCurrent.textContent = trackTitle;
+    }
     elements.trackArtist.textContent = metadata.artist ?? 'Unknown artist';
     elements.trackAlbum.textContent = metadata.album ?? 'Unknown album';
 
@@ -85,6 +91,22 @@ function createUi(elements, progressBar) {
   function setListeners(count) {
     if (elements.listenersCount) {
       elements.listenersCount.textContent = count ?? 0;
+    }
+  }
+
+  function setQueue(previousTrack, currentTrack, nextTrack) {
+    const getTitle = (track, fallback) => track?.metadata?.title ?? track?.name ?? fallback;
+
+    if (elements.queuePrevious) {
+      elements.queuePrevious.textContent = getTitle(previousTrack, 'No previous track');
+    }
+
+    if (elements.queueCurrent) {
+      elements.queueCurrent.textContent = getTitle(currentTrack, 'No track available');
+    }
+
+    if (elements.queueNext) {
+      elements.queueNext.textContent = getTitle(nextTrack, 'Up next soon');
     }
   }
 
@@ -113,6 +135,7 @@ function createUi(elements, progressBar) {
     setPlayPending,
     setStatus,
     setTrack,
+    setQueue,
     setListeners,
     setTrackTransition,
     setPlaying,
@@ -545,6 +568,7 @@ document.addEventListener('DOMContentLoaded', () => {
       hasHydrated = true;
       ui.setConnection('connected', 'In sync');
       ui.setTrack(state.track);
+      ui.setQueue(state.previousTrack, state.track, state.nextTrack);
       ui.setListeners(state.listeners);
       playbackSync.update(state);
 

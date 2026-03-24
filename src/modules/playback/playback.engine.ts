@@ -62,6 +62,8 @@ export class PlaybackEngine implements OnModuleInit, OnModuleDestroy {
 
     return {
       currentTrack: this.currentTrack,
+      previousTrack: this.playlist.getPreviousTrack(),
+      nextTrack: this.playlist.getUpcomingTrack(),
       trackStartedAt: this.trackStartedAt ?? new Date(),
       elapsedMs,
       durationMs,

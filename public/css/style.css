@@ -423,6 +423,45 @@ body.is-standalone .app-topbar {
   margin-top: 10px;
 }
 
+.queue-panel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.queue-item {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.queue-item-current {
+  border-color: rgba(29, 185, 84, 0.2);
+  background: rgba(29, 185, 84, 0.08);
+}
+
+.queue-label {
+  font-size: 0.72rem;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.queue-title {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 0.92rem;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .track-name {
   margin: 6px 0 8px;
   font-size: clamp(1.25rem, 2.7vw, 1.8rem);
@@ -757,6 +796,10 @@ body.is-standalone .app-topbar {
   .progress-time {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .queue-panel {
+    grid-template-columns: 1fr;
   }
 }
 

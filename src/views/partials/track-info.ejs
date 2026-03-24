@@ -27,4 +27,19 @@
       <span id="trackAlbum" data-track-album>Unknown album</span>
     </p>
   </div>
+
+  <div class="queue-panel" aria-label="Track queue">
+    <div class="queue-item">
+      <span class="queue-label">Previous</span>
+      <span class="queue-title" data-queue-previous><%= previousTrack || 'No previous track' %></span>
+    </div>
+    <div class="queue-item queue-item-current">
+      <span class="queue-label">Now</span>
+      <span class="queue-title" data-queue-current><%= currentTrack || 'Loading…' %></span>
+    </div>
+    <div class="queue-item">
+      <span class="queue-label">Next</span>
+      <span class="queue-title" data-queue-next><%= nextTrack || 'Up next soon' %></span>
+    </div>
+  </div>
 </section>
