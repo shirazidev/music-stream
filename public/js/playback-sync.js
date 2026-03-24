@@ -1,6 +1,7 @@
 export function createPlaybackSync(audio, progressBar) {
   let playbackState = null;
   let animationFrameId = null;
+  let lastStartedAt = null;
 
   function estimateElapsedMs() {
     if (!playbackState) {
@@ -13,12 +14,19 @@ export function createPlaybackSync(audio, progressBar) {
     return Math.max(playbackState.elapsedMs + driftMs, 0);
   }
 
-  function syncAudioPosition() {
+  function syncAudioPosition(options = {}) {
+    const { force = false } = options;
+
     if (!playbackState) {
       return;
     }
 
     const expectedSeconds = estimateElapsedMs() / 1000;
+
+    // Avoid seeking during active playback unless we are forcing a handoff sync.
+    if (!force && !audio.paused) {
+      return;
+    }
 
     if (Number.isFinite(expectedSeconds) && Math.abs(audio.currentTime - expectedSeconds) > 0.45) {
       audio.currentTime = expectedSeconds;
@@ -48,8 +56,16 @@ export function createPlaybackSync(audio, progressBar) {
   }
 
   function update(state) {
+    const nextStartedAt = state?.startedAt ?? null;
+    const trackInstanceChanged = Boolean(nextStartedAt) && nextStartedAt !== lastStartedAt;
+
     playbackState = state;
-    syncAudioPosition();
+
+    if (trackInstanceChanged || audio.paused || audio.ended || audio.currentTime <= 0.05) {
+      syncAudioPosition({ force: true });
+    }
+
+    lastStartedAt = nextStartedAt ?? lastStartedAt;
     progressBar.setProgress(estimateElapsedMs(), state.durationMs ?? 0);
   }
 

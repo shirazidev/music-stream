@@ -164,6 +164,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let rhythmHit = 0;
   let isStartingPlayback = false;
   let lastReconnectAttemptMs = 0;
+  let reconnectTimer = null;
 
   const isIOS =
     /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -408,6 +409,40 @@ document.addEventListener('DOMContentLoaded', () => {
     resetBeatVars();
   }
 
+  function clearReconnectTimer() {
+    if (reconnectTimer) {
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+  }
+
+  function queueHardReconnect(delayMs = 3200) {
+    if (isUserPaused || !currentTrackKey || reconnectTimer) {
+      return;
+    }
+
+    reconnectTimer = window.setTimeout(() => {
+      reconnectTimer = null;
+
+      if (isUserPaused || !currentTrackKey) {
+        return;
+      }
+
+      const now = Date.now();
+      if (now - lastReconnectAttemptMs < 5000) {
+        return;
+      }
+
+      const likelyStarved = elements.audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA;
+      if (!likelyStarved) {
+        return;
+      }
+
+      lastReconnectAttemptMs = now;
+      beginPlayback(currentTrackKey, currentTrackToken, { forceReload: true }).catch(() => {});
+    }, delayMs);
+  }
+
   async function beginPlayback(trackKey, trackToken, options = {}) {
     if (!trackKey) {
       return;
@@ -555,6 +590,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   elements.audio.addEventListener('playing', () => {
+    clearReconnectTimer();
     startBeatReactiveWallpaper().catch(() => {});
     handoffTriggeredForTrack = false;
     if ('mediaSession' in navigator) {
@@ -588,26 +624,20 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    clearReconnectTimer();
     ui.setPlaying(false);
   });
 
   elements.audio.addEventListener('waiting', () => {
     ui.setConnection('loading', 'Buffering');
     ui.setStatus('Buffering stream…');
+    queueHardReconnect(3600);
   });
 
   elements.audio.addEventListener('stalled', () => {
     ui.setConnection('disconnected', 'Reconnecting');
     ui.setStatus('Stream stalled, reconnecting…');
-
-    if (!isUserPaused && currentTrackKey) {
-      const now = Date.now();
-      if (now - lastReconnectAttemptMs > 5000) {
-        lastReconnectAttemptMs = now;
-        beginPlayback(currentTrackKey, currentTrackToken, { forceReload: true }).catch(() => {});
-      }
-    }
-
+    queueHardReconnect(2500);
     scheduleNextPoll(400);
   });
 
@@ -615,15 +645,7 @@ document.addEventListener('DOMContentLoaded', () => {
     stopBeatReactiveWallpaper();
     ui.setConnection('disconnected', 'Reconnecting');
     ui.setStatus('Playback error, reconnecting…');
-
-    if (!isUserPaused && currentTrackKey) {
-      const now = Date.now();
-      if (now - lastReconnectAttemptMs > 5000) {
-        lastReconnectAttemptMs = now;
-        beginPlayback(currentTrackKey, currentTrackToken, { forceReload: true }).catch(() => {});
-      }
-    }
-
+    queueHardReconnect(2000);
     scheduleNextPoll(500);
   });
 
