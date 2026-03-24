@@ -165,6 +165,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let isStartingPlayback = false;
   let lastReconnectAttemptMs = 0;
   let reconnectTimer = null;
+  let listenersSocket = null;
 
   const isIOS =
     /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -414,6 +415,36 @@ document.addEventListener('DOMContentLoaded', () => {
       window.clearTimeout(reconnectTimer);
       reconnectTimer = null;
     }
+  }
+
+  function attachListenersSocket() {
+    if (listenersSocket || typeof window.io !== 'function') {
+      return;
+    }
+
+    listenersSocket = window.io('/listeners', {
+      transports: ['websocket'],
+    });
+
+    listenersSocket.on('listeners:count', (payload) => {
+      if (!payload || typeof payload.count !== 'number') {
+        return;
+      }
+
+      ui.setListeners(payload.count);
+    });
+  }
+
+  function connectListenersSocketWithRetry(attempt = 0) {
+    attachListenersSocket();
+
+    if (listenersSocket || attempt >= 10) {
+      return;
+    }
+
+    window.setTimeout(() => {
+      connectListenersSocketWithRetry(attempt + 1);
+    }, 300);
   }
 
   function queueHardReconnect(delayMs = 3200) {
@@ -690,6 +721,15 @@ document.addEventListener('DOMContentLoaded', () => {
       // Ignore platforms that expose mediaSession without full action support.
     }
   }
+
+  connectListenersSocketWithRetry();
+
+  window.addEventListener('beforeunload', () => {
+    if (listenersSocket) {
+      listenersSocket.close();
+      listenersSocket = null;
+    }
+  });
 
   syncPlaybackState();
 });

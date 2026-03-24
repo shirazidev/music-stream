@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import { PlaybackEngine } from '../playback/playback.engine';
 import { TrackRepository } from '../storage/track.repository';
 import { sanitizeHeaderValue } from '../../common/utils/header.util';
-import { parseByteRange } from '../../common/utils/byte-range.util';
+import { ByteRange, parseByteRange } from '../../common/utils/byte-range.util';
 
 /**
  * Orchestrates the full streaming pipeline for a single HTTP request.
@@ -22,6 +22,7 @@ import { parseByteRange } from '../../common/utils/byte-range.util';
 export class StreamService {
   private readonly logger = new Logger(StreamService.name);
   private listenersCount = 0;
+  private readonly listenersObservers = new Set<(count: number) => void>();
 
   constructor(
     private readonly playbackEngine: PlaybackEngine,
@@ -30,6 +31,27 @@ export class StreamService {
 
   getListenersCount(): number {
     return this.listenersCount;
+  }
+
+  onListenersChange(observer: (count: number) => void): () => void {
+    this.listenersObservers.add(observer);
+    return () => {
+      this.listenersObservers.delete(observer);
+    };
+  }
+
+  private setListenersCount(nextValue: number): void {
+    const normalizedCount = Math.max(0, nextValue);
+
+    if (normalizedCount === this.listenersCount) {
+      return;
+    }
+
+    this.listenersCount = normalizedCount;
+
+    for (const observer of this.listenersObservers) {
+      observer(this.listenersCount);
+    }
   }
 
   async handleStreamRequest(req: Request, res: Response): Promise<void> {
@@ -48,16 +70,21 @@ export class StreamService {
         `Unsafe header characters in track key — skipping: "${track.name}"`,
       );
       await this.playbackEngine.skipToNext();
-      res.status(500).json({ status: 'error', message: 'Invalid track metadata' });
+      res
+        .status(500)
+        .json({ status: 'error', message: 'Invalid track metadata' });
       return;
     }
 
     // Parse byte range — throws RangeError on unsatisfiable range
-    let range;
+    let range: ByteRange;
     try {
       range = parseByteRange(req.headers.range, track.size);
     } catch {
-      res.status(416).set({ 'Content-Range': `bytes */${track.size}` }).end();
+      res
+        .status(416)
+        .set({ 'Content-Range': `bytes */${track.size}` })
+        .end();
       return;
     }
 
@@ -76,10 +103,13 @@ export class StreamService {
         range.start,
         range.isPartial ? range.end : undefined,
       );
-    } catch (err: any) {
-      this.logger.error(`Failed to open S3 stream: ${err.message}`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(`Failed to open S3 stream: ${message}`);
       await this.playbackEngine.skipToNext();
-      res.status(500).json({ status: 'error', message: 'Unable to stream track' });
+      res
+        .status(500)
+        .json({ status: 'error', message: 'Unable to stream track' });
       return;
     }
 
@@ -94,7 +124,8 @@ export class StreamService {
     };
 
     if (range.isPartial) {
-      headers['Content-Range'] = `bytes ${range.start}-${range.end}/${track.size}`;
+      headers['Content-Range'] =
+        `bytes ${range.start}-${range.end}/${track.size}`;
       headers['Content-Length'] = range.chunkSize;
       res.writeHead(206, headers);
     } else {
@@ -102,17 +133,23 @@ export class StreamService {
       res.writeHead(200, headers);
     }
 
-    this.listenersCount++;
+    // 0-1 range probes are browser capability checks, not active listeners.
+    const countsAsListener = range.chunkSize > 2;
+    if (countsAsListener) {
+      this.setListenersCount(this.listenersCount + 1);
+    }
 
     // Attach stream event handlers BEFORE piping
-    s3Stream.on('error', async (err) => {
+    s3Stream.on('error', (err: Error) => {
       this.logger.error(`S3 stream error mid-flight: ${err.message}`);
-      await this.playbackEngine.skipToNext();
+      void this.playbackEngine.skipToNext();
       if (!res.writableEnded) res.end();
     });
 
     req.on('close', () => {
-      this.listenersCount = Math.max(0, this.listenersCount - 1);
+      if (countsAsListener) {
+        this.setListenersCount(this.listenersCount - 1);
+      }
       s3Stream.destroy();
     });
 
