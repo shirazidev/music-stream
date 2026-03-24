@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title><%= pageTitle || 'Live Music Radio' %></title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#090812" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -16,12 +18,21 @@
 </head>
 <body>
   <div class="app-shell">
+    <header class="app-topbar">
+      <div class="app-brand">
+        <span class="app-logo" aria-hidden="true"></span>
+        <span class="app-brand-title">Music Stream</span>
+      </div>
+      <button class="install-button hidden" id="installButton" type="button">Install App</button>
+    </header>
+
     <main class="page">
       <%- body %>
     </main>
   </div>
 
   <script type="module" src="/js/player.js"></script>
+  <script src="/js/pwa.js" defer></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

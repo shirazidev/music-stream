@@ -1,3 +1,19 @@
+@font-face {
+  font-family: 'Rooyin Free';
+  src: url('/fonts/RooyinFree-Regular.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Rooyin Free';
+  src: url('/fonts/RooyinFree-Bold.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
   --bg: #090812;
   --bg-soft: rgba(255, 255, 255, 0.04);
@@ -17,6 +33,9 @@
   --radius-md: 16px;
   --radius-sm: 12px;
   --transition: 180ms ease;
+  --beat-intensity: 0;
+  --beat-shift: 0px;
+  --beat-glow: 0.2;
 }
 
 *,
@@ -32,8 +51,9 @@ body {
 }
 
 body {
+  position: relative;
   font-family:
-    Inter,
+    'Rooyin Free',
     ui-sans-serif,
     system-ui,
     -apple-system,
@@ -45,9 +65,49 @@ body {
     radial-gradient(circle at right bottom, rgba(34, 211, 238, 0.18), transparent 28%),
     linear-gradient(180deg, #0b0a14 0%, #090812 50%, #06070d 100%);
   color: var(--text);
+  overflow-x: hidden;
+}
+
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 120ms linear, opacity 120ms linear, filter 120ms linear;
+}
+
+body::before {
+  inset: -20vmax auto auto -10vmax;
+  width: 48vmax;
+  height: 48vmax;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(139, 92, 246, 0.34), rgba(139, 92, 246, 0));
+  opacity: calc(0.25 + (var(--beat-intensity) * 0.45));
+  transform: translate3d(0, var(--beat-shift), 0) scale(calc(1 + (var(--beat-intensity) * 0.12)));
+  filter: blur(calc(2px + (var(--beat-glow) * 10px)));
+}
+
+body::after {
+  inset: auto -18vmax -24vmax auto;
+  width: 56vmax;
+  height: 56vmax;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.2), rgba(34, 211, 238, 0));
+  opacity: calc(0.2 + (var(--beat-intensity) * 0.35));
+  transform: translate3d(0, calc(var(--beat-shift) * -0.65), 0) scale(calc(1 + (var(--beat-intensity) * 0.08)));
+  filter: blur(calc(4px + (var(--beat-glow) * 14px)));
+}
+
+body.beat-reactive .player-card {
+  box-shadow:
+    var(--shadow),
+    0 0 calc(26px + (var(--beat-glow) * 30px)) rgba(139, 92, 246, calc(0.18 + (var(--beat-intensity) * 0.25)));
 }
 
 .app-shell {
+  position: relative;
+  z-index: 1;
   min-height: 100vh;
   padding: 32px 16px;
 }
@@ -55,6 +115,79 @@ body {
 .page {
   max-width: 1080px;
   margin: 0 auto;
+}
+
+.app-topbar {
+  max-width: 1080px;
+  margin: 0 auto 16px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(18px);
+}
+
+.app-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.app-logo {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #8b5cf6 0%, #22d3ee 100%);
+  box-shadow: 0 0 16px rgba(139, 92, 246, 0.6);
+}
+
+.app-brand-title {
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--text);
+}
+
+.install-button {
+  border: 0;
+  border-radius: 10px;
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #fff;
+  cursor: pointer;
+  background: linear-gradient(135deg, var(--primary) 0%, var(--primary-strong) 100%);
+  box-shadow: 0 8px 20px rgba(109, 40, 217, 0.35);
+  transition: transform var(--transition), opacity var(--transition);
+}
+
+.install-button:hover {
+  transform: translateY(-1px);
+}
+
+.install-button:disabled {
+  cursor: default;
+  opacity: 0.7;
+  box-shadow: none;
+}
+
+body.is-standalone .app-shell {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 14px);
+}
+
+body.is-standalone .app-topbar {
+  margin-bottom: 12px;
+  background: rgba(18, 20, 32, 0.9);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before,
+  body::after {
+    transition: none;
+  }
 }
 
 .player-card {
@@ -303,6 +436,11 @@ body {
   transition: transform var(--transition), box-shadow var(--transition), opacity var(--transition);
 }
 
+.control-button:disabled {
+  cursor: wait;
+  opacity: 0.78;
+}
+
 .control-button:hover {
   transform: translateY(-1px);
 }
@@ -319,6 +457,21 @@ body {
 
 .button-icon {
   font-size: 1rem;
+}
+
+.button-spinner {
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  animation: button-spin 0.8s linear infinite;
+}
+
+@keyframes button-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .volume-card {
@@ -423,6 +576,15 @@ body {
 @media (max-width: 640px) {
   .app-shell {
     padding: 14px;
+  }
+
+  .app-topbar {
+    padding: 8px 10px;
+    border-radius: 12px;
+  }
+
+  .app-brand-title {
+    font-size: 0.95rem;
   }
 
   .player-card {

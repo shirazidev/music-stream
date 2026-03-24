@@ -13,12 +13,13 @@ export class AppConfigService {
   get s3(): S3Config {
     return {
       endpoint: process.env.S3_ENDPOINT ?? '',
-      region: process.env.AWS_REGION ?? 'us-east-1',
-      bucketName: process.env.S3_BUCKET_NAME ?? '',
+      region: process.env.AWS_REGION || 'us-east-1',
+      bucketName: process.env.S3_BUCKET_NAME || 'ftp-root',
       musicPrefix: process.env.S3_MUSIC_PREFIX ?? 'music/',
       forcePathStyle: process.env.S3_FORCE_PATH_STYLE === 'true',
       accessKeyId: process.env.AWS_ACCESS_KEY_ID ?? '',
       secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY ?? '',
-    };
+      originalBucketEnv: process.env.S3_BUCKET_NAME || '',
+    } as any;
   }
 }

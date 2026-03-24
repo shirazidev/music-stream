@@ -24,6 +24,7 @@ export class TrackRepository implements OnModuleInit, OnModuleDestroy {
   /** 128 kbps assumed when no ID3 duration tag is found */
   private readonly assumedBitrateKbps = 128;
   private readonly refreshIntervalMs = 5 * 60 * 1000;
+  private readonly supportedAudioExtensions = ['.mp3', '.m4a', '.aac', '.ogg', '.wav', '.flac'];
 
   constructor(
     @Inject(S3_CLIENT) private readonly s3: S3Client,
@@ -113,37 +114,75 @@ export class TrackRepository implements OnModuleInit, OnModuleDestroy {
   async refresh(): Promise<void> {
     const s3Config = this.config.s3;
     const freshTracks: Track[] = [];
-    let continuationToken: string | undefined;
 
     try {
-      do {
-        const command = new ListObjectsV2Command({
-          Bucket: s3Config.bucketName,
-          Prefix: s3Config.musicPrefix,
-          ContinuationToken: continuationToken,
-        });
+      const prefixesToTry = this.buildPrefixCandidates(s3Config.musicPrefix);
 
-        const response = await this.s3.send(command);
-
-        for (const obj of response.Contents ?? []) {
-          if (
-            obj.Key &&
-            obj.Key.toLowerCase().endsWith('.mp3') &&
-            obj.Size &&
-            obj.Size > 0
-          ) {
-            freshTracks.push(this.buildTrack(obj.Key, obj.Size, obj.LastModified));
+      for (const prefix of prefixesToTry) {
+        const listedTracks = await this.listTracksByPrefix(prefix, s3Config.bucketName);
+        if (listedTracks.length > 0) {
+          freshTracks.push(...listedTracks);
+          if (prefix !== s3Config.musicPrefix) {
+            this.logger.warn(
+              `Configured prefix "${s3Config.musicPrefix}" returned no tracks; using fallback prefix "${prefix}"`,
+            );
           }
+          break;
         }
-
-        continuationToken = response.NextContinuationToken;
-      } while (continuationToken);
+      }
 
       this.tracks = freshTracks;
       this.logger.log(`Track list refreshed: ${freshTracks.length} tracks`);
     } catch (err) {
       this.logger.error('Failed to refresh track list from S3', err);
     }
+  }
+
+  private buildPrefixCandidates(configuredPrefix: string): string[] {
+    const trimmed = (configuredPrefix ?? '').trim();
+    const withoutLeadingSlash = trimmed.replace(/^\/+/, '');
+    const withoutTrailingSlash = withoutLeadingSlash.replace(/\/+$/, '');
+    const normalizedWithSlash = withoutTrailingSlash ? `${withoutTrailingSlash}/` : '';
+
+    const candidates = [
+      trimmed,
+      withoutLeadingSlash,
+      withoutTrailingSlash,
+      normalizedWithSlash,
+      '',
+    ];
+
+    return [...new Set(candidates.filter((c) => c !== undefined))];
+  }
+
+  private async listTracksByPrefix(prefix: string, bucketName: string): Promise<Track[]> {
+    const tracks: Track[] = [];
+    let continuationToken: string | undefined;
+
+    do {
+      const command = new ListObjectsV2Command({
+        Bucket: bucketName,
+        Prefix: prefix,
+        ContinuationToken: continuationToken,
+      });
+
+      const response = await this.s3.send(command);
+
+      for (const obj of response.Contents ?? []) {
+        if (obj.Key && this.isSupportedAudioKey(obj.Key) && obj.Size && obj.Size > 0) {
+          tracks.push(this.buildTrack(obj.Key, obj.Size, obj.LastModified));
+        }
+      }
+
+      continuationToken = response.NextContinuationToken;
+    } while (continuationToken);
+
+    return tracks;
+  }
+
+  private isSupportedAudioKey(key: string): boolean {
+    const lower = key.toLowerCase();
+    return this.supportedAudioExtensions.some((ext) => lower.endsWith(ext));
   }
 
   private buildTrack(key: string, size: number, lastModified?: Date): Track {

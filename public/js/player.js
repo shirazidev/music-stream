@@ -13,6 +13,9 @@ function getElements() {
     playerRoot,
     audio: playerRoot.querySelector('[data-audio-player]'),
     playButton: playerRoot.querySelector('[data-play-button]'),
+    playIcon: playerRoot.querySelector('[data-play-icon]'),
+    playLabel: playerRoot.querySelector('[data-play-label]'),
+    playSpinner: playerRoot.querySelector('[data-play-spinner]'),
     pauseButton: playerRoot.querySelector('[data-pause-button]'),
     volumeSlider: playerRoot.querySelector('[data-volume-slider]'),
     volumeValue: playerRoot.querySelector('[data-volume-value]'),
@@ -33,6 +36,22 @@ function getElements() {
 }
 
 function createUi(elements, progressBar) {
+  function setPlayPending(isPending, label = 'Connecting...') {
+    elements.playButton.disabled = isPending;
+
+    if (elements.playIcon) {
+      elements.playIcon.classList.toggle('hidden', isPending);
+    }
+
+    if (elements.playSpinner) {
+      elements.playSpinner.classList.toggle('hidden', !isPending);
+    }
+
+    if (elements.playLabel) {
+      elements.playLabel.textContent = isPending ? label : 'Play';
+    }
+  }
+
   function setConnection(state, label) {
     elements.connectionBadge.dataset.state = state;
     elements.connectionLabel.textContent = label;
@@ -78,6 +97,10 @@ function createUi(elements, progressBar) {
     elements.playerRoot.classList.toggle('is-playing', isPlaying);
     elements.playButton.classList.toggle('hidden', isPlaying);
     elements.pauseButton.classList.toggle('hidden', !isPlaying);
+
+    if (!isPlaying) {
+      setPlayPending(false);
+    }
   }
 
   function setLoading(isLoading) {
@@ -87,6 +110,7 @@ function createUi(elements, progressBar) {
 
   return {
     setConnection,
+    setPlayPending,
     setStatus,
     setTrack,
     setListeners,
@@ -111,8 +135,17 @@ document.addEventListener('DOMContentLoaded', () => {
   const streamUrl = elements.playerRoot.dataset.streamUrl;
 
   let currentTrackKey = null;
-  let reconnectTimer = null;
+  let pollTimer = null;
   let isUserPaused = false;
+  let isSyncInFlight = false;
+  let hasHydrated = false;
+  let beatRafId = null;
+  let audioContext = null;
+  let mediaSourceNode = null;
+  let analyserNode = null;
+  let beatDataArray = null;
+  let smoothedBeat = 0;
+  let isStartingPlayback = false;
 
   elements.audio.volume = Number(elements.volumeSlider.value) / 100;
   playbackSync.start();
@@ -122,16 +155,130 @@ document.addEventListener('DOMContentLoaded', () => {
     return `${streamUrl}?track=${encodeURIComponent(trackKey)}&t=${Date.now()}`;
   }
 
+  function setBeatVars(intensity, shiftPx) {
+    const clamped = Math.min(Math.max(intensity, 0), 1);
+    document.body.classList.add('beat-reactive');
+    document.documentElement.style.setProperty('--beat-intensity', clamped.toFixed(3));
+    document.documentElement.style.setProperty('--beat-shift', `${shiftPx.toFixed(2)}px`);
+    document.documentElement.style.setProperty('--beat-glow', (0.15 + clamped * 0.85).toFixed(3));
+  }
+
+  function resetBeatVars() {
+    document.body.classList.remove('beat-reactive');
+    document.documentElement.style.setProperty('--beat-intensity', '0');
+    document.documentElement.style.setProperty('--beat-shift', '0px');
+    document.documentElement.style.setProperty('--beat-glow', '0.2');
+  }
+
+  function ensureBeatAnalyzer() {
+    if (analyserNode && beatDataArray) {
+      return true;
+    }
+
+    if (!('AudioContext' in window || 'webkitAudioContext' in window)) {
+      return false;
+    }
+
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!audioContext) {
+        audioContext = new AudioCtx();
+      }
+
+      if (!mediaSourceNode) {
+        mediaSourceNode = audioContext.createMediaElementSource(elements.audio);
+        mediaSourceNode.connect(audioContext.destination);
+      }
+
+      if (!analyserNode) {
+        analyserNode = audioContext.createAnalyser();
+        analyserNode.fftSize = 256;
+        analyserNode.smoothingTimeConstant = 0.84;
+        mediaSourceNode.connect(analyserNode);
+      }
+
+      beatDataArray = new Uint8Array(analyserNode.frequencyBinCount);
+      return true;
+    } catch (error) {
+      console.warn('Beat analyzer unavailable:', error);
+      return false;
+    }
+  }
+
+  async function startBeatReactiveWallpaper() {
+    if (!ensureBeatAnalyzer()) {
+      return;
+    }
+
+    if (audioContext?.state === 'suspended') {
+      await audioContext.resume();
+    }
+
+    if (beatRafId) {
+      return;
+    }
+
+    const renderBeat = () => {
+      if (!analyserNode || !beatDataArray || elements.audio.paused) {
+        beatRafId = null;
+        return;
+      }
+
+      analyserNode.getByteFrequencyData(beatDataArray);
+
+      const lowBandLimit = Math.max(4, Math.floor(beatDataArray.length * 0.1));
+      let lowEnergy = 0;
+      let overallEnergy = 0;
+
+      for (let i = 0; i < beatDataArray.length; i += 1) {
+        const value = beatDataArray[i];
+        overallEnergy += value;
+        if (i < lowBandLimit) {
+          lowEnergy += value;
+        }
+      }
+
+      const lowAvg = lowEnergy / lowBandLimit / 255;
+      const overallAvg = overallEnergy / beatDataArray.length / 255;
+      const beat = Math.min(1, lowAvg * 1.3 + overallAvg * 0.55);
+
+      smoothedBeat = smoothedBeat * 0.72 + beat * 0.28;
+      const shift = -8 * smoothedBeat;
+      setBeatVars(smoothedBeat, shift);
+
+      beatRafId = window.requestAnimationFrame(renderBeat);
+    };
+
+    beatRafId = window.requestAnimationFrame(renderBeat);
+  }
+
+  function stopBeatReactiveWallpaper() {
+    if (beatRafId) {
+      window.cancelAnimationFrame(beatRafId);
+      beatRafId = null;
+    }
+
+    smoothedBeat = 0;
+    resetBeatVars();
+  }
+
   async function beginPlayback(trackKey) {
     if (!trackKey) {
       return;
     }
 
+    if (isStartingPlayback) {
+      return;
+    }
+
+    isStartingPlayback = true;
+    ui.setPlayPending(true, 'Connecting...');
+
     elements.audio.src = buildStreamUrl(trackKey);
-    elements.audio.load();
 
     try {
       await elements.audio.play();
+      await startBeatReactiveWallpaper();
       ui.setPlaying(true);
       ui.setStatus('Playing live stream');
       ui.setConnection('connected', 'Live');
@@ -139,18 +286,29 @@ document.addEventListener('DOMContentLoaded', () => {
       ui.setPlaying(false);
       ui.setStatus('Ready to play');
       ui.setConnection('loading', 'Waiting for interaction');
+    } finally {
+      isStartingPlayback = false;
+      ui.setPlayPending(false);
     }
   }
 
-  function scheduleReconnect(delayMs = 1800) {
-    window.clearTimeout(reconnectTimer);
-    reconnectTimer = window.setTimeout(() => {
+  function scheduleNextPoll(delayMs = 2000) {
+    window.clearTimeout(pollTimer);
+    pollTimer = window.setTimeout(() => {
       syncPlaybackState();
     }, delayMs);
   }
 
   async function syncPlaybackState() {
-    ui.setLoading(true);
+    if (isSyncInFlight) {
+      return;
+    }
+
+    isSyncInFlight = true;
+
+    if (!hasHydrated) {
+      ui.setLoading(true);
+    }
 
     try {
       const state = await fetchPlaybackState(playbackStateUrl);
@@ -158,10 +316,13 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!state.track) {
         ui.setStatus('Waiting for the next track');
         ui.setConnection('loading', 'Idle');
+        hasHydrated = true;
         ui.setLoading(false);
+        scheduleNextPoll(1600);
         return;
       }
 
+      hasHydrated = true;
       ui.setConnection('connected', 'In sync');
       ui.setTrack(state.track);
       ui.setListeners(state.listeners);
@@ -188,29 +349,43 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       ui.setStatus(elements.audio.paused ? 'Paused locally' : 'Playing live stream');
+
+      const remainingMs = (state.durationMs ?? 0) - (state.elapsedMs ?? 0);
+      const nextDelay = remainingMs > 0 && remainingMs < 2500 ? 450 : 2000;
+      scheduleNextPoll(nextDelay);
     } catch (error) {
       console.error(error);
       ui.setConnection('disconnected', 'Retrying');
       ui.setStatus('Connection lost, reconnecting…');
-      scheduleReconnect();
+      scheduleNextPoll(1800);
     } finally {
+      isSyncInFlight = false;
       ui.setLoading(false);
     }
   }
 
   elements.playButton.addEventListener('click', async () => {
+    if (isStartingPlayback || elements.playButton.disabled) {
+      return;
+    }
+
     isUserPaused = false;
 
     if (currentTrackKey) {
       await beginPlayback(currentTrackKey);
     } else {
+      ui.setPlayPending(true, 'Syncing...');
       await syncPlaybackState();
+      if (!currentTrackKey) {
+        ui.setPlayPending(false);
+      }
     }
   });
 
   elements.pauseButton.addEventListener('click', () => {
     isUserPaused = true;
     elements.audio.pause();
+    stopBeatReactiveWallpaper();
     ui.setPlaying(false);
     ui.setStatus('Paused locally');
     ui.setConnection('loading', 'Paused');
@@ -223,12 +398,15 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   elements.audio.addEventListener('playing', () => {
+    startBeatReactiveWallpaper().catch(() => {});
     ui.setPlaying(true);
     ui.setConnection('connected', 'Live');
     ui.setStatus('Playing live stream');
   });
 
   elements.audio.addEventListener('pause', () => {
+    stopBeatReactiveWallpaper();
+
     if (!isUserPaused) {
       return;
     }
@@ -244,21 +422,22 @@ document.addEventListener('DOMContentLoaded', () => {
   elements.audio.addEventListener('stalled', () => {
     ui.setConnection('disconnected', 'Reconnecting');
     ui.setStatus('Stream stalled, reconnecting…');
-    scheduleReconnect(900);
+    scheduleNextPoll(400);
   });
 
   elements.audio.addEventListener('error', () => {
+    stopBeatReactiveWallpaper();
     ui.setConnection('disconnected', 'Reconnecting');
     ui.setStatus('Playback error, reconnecting…');
-    scheduleReconnect(1200);
+    scheduleNextPoll(500);
   });
 
   elements.audio.addEventListener('ended', () => {
+    stopBeatReactiveWallpaper();
     ui.setStatus('Waiting for next live track…');
     ui.setConnection('loading', 'Transitioning');
-    scheduleReconnect(800);
+    scheduleNextPoll(120);
   });
 
-  window.setInterval(syncPlaybackState, 2000);
   syncPlaybackState();
 });

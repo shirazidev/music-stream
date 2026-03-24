@@ -15,8 +15,9 @@
       <audio id="audioPlayer" data-audio-player crossorigin="anonymous"></audio>
 
       <button class="control-button primary" id="playButton" data-play-button type="button" aria-label="Play stream">
-        <span class="button-icon">▶</span>
-        <span>Play</span>
+        <span class="button-icon" data-play-icon>▶</span>
+        <span data-play-label>Play</span>
+        <span class="button-spinner hidden" data-play-spinner aria-hidden="true"></span>
       </button>
 
       <button class="control-button secondary hidden" id="pauseButton" data-pause-button type="button" aria-label="Pause stream">
@@ -42,5 +43,5 @@
     </div>
   </div>
 
-  <%- include('footer') %>
+  <%- include('footer', { version }) %>
 </section>

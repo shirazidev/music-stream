@@ -6,4 +6,5 @@ export interface S3Config {
   forcePathStyle: boolean;
   accessKeyId: string;
   secretAccessKey: string;
+  originalBucketEnv?: string;
 }
