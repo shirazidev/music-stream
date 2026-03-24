@@ -144,7 +144,13 @@ document.addEventListener('DOMContentLoaded', () => {
   let mediaSourceNode = null;
   let analyserNode = null;
   let beatDataArray = null;
-  let smoothedBeat = 0;
+  let smoothedSpectrum = {
+    low: 0,
+    mid: 0,
+    high: 0,
+    overall: 0,
+  };
+  let rhythmHit = 0;
   let isStartingPlayback = false;
 
   elements.audio.volume = Number(elements.volumeSlider.value) / 100;
@@ -155,12 +161,20 @@ document.addEventListener('DOMContentLoaded', () => {
     return `${streamUrl}?track=${encodeURIComponent(trackKey)}&t=${Date.now()}`;
   }
 
-  function setBeatVars(intensity, shiftPx) {
-    const clamped = Math.min(Math.max(intensity, 0), 1);
+  function setBeatVars(spectrum, shiftPx, transient) {
+    const low = Math.min(Math.max(spectrum.low, 0), 1);
+    const mid = Math.min(Math.max(spectrum.mid, 0), 1);
+    const high = Math.min(Math.max(spectrum.high, 0), 1);
+    const overall = Math.min(Math.max(spectrum.overall, 0), 1);
+
     document.body.classList.add('beat-reactive');
-    document.documentElement.style.setProperty('--beat-intensity', clamped.toFixed(3));
+    document.documentElement.style.setProperty('--beat-intensity', overall.toFixed(3));
     document.documentElement.style.setProperty('--beat-shift', `${shiftPx.toFixed(2)}px`);
-    document.documentElement.style.setProperty('--beat-glow', (0.15 + clamped * 0.85).toFixed(3));
+    document.documentElement.style.setProperty('--beat-glow', (0.15 + overall * 0.85).toFixed(3));
+    document.documentElement.style.setProperty('--band-low', low.toFixed(3));
+    document.documentElement.style.setProperty('--band-mid', mid.toFixed(3));
+    document.documentElement.style.setProperty('--band-high', high.toFixed(3));
+    document.documentElement.style.setProperty('--rhythm-hit', Math.min(Math.max(transient, 0), 1).toFixed(3));
   }
 
   function resetBeatVars() {
@@ -168,6 +182,23 @@ document.addEventListener('DOMContentLoaded', () => {
     document.documentElement.style.setProperty('--beat-intensity', '0');
     document.documentElement.style.setProperty('--beat-shift', '0px');
     document.documentElement.style.setProperty('--beat-glow', '0.2');
+    document.documentElement.style.setProperty('--band-low', '0');
+    document.documentElement.style.setProperty('--band-mid', '0');
+    document.documentElement.style.setProperty('--band-high', '0');
+    document.documentElement.style.setProperty('--rhythm-hit', '0');
+  }
+
+  function averageBand(data, start, end) {
+    const safeStart = Math.max(0, start);
+    const safeEnd = Math.min(data.length, end);
+    const count = Math.max(1, safeEnd - safeStart);
+
+    let total = 0;
+    for (let i = safeStart; i < safeEnd; i += 1) {
+      total += data[i];
+    }
+
+    return total / count / 255;
   }
 
   function ensureBeatAnalyzer() {
@@ -226,25 +257,34 @@ document.addEventListener('DOMContentLoaded', () => {
 
       analyserNode.getByteFrequencyData(beatDataArray);
 
-      const lowBandLimit = Math.max(4, Math.floor(beatDataArray.length * 0.1));
-      let lowEnergy = 0;
-      let overallEnergy = 0;
+      const totalBins = beatDataArray.length;
+      const lowEnd = Math.max(4, Math.floor(totalBins * 0.14));
+      const midEnd = Math.max(lowEnd + 6, Math.floor(totalBins * 0.56));
 
-      for (let i = 0; i < beatDataArray.length; i += 1) {
-        const value = beatDataArray[i];
-        overallEnergy += value;
-        if (i < lowBandLimit) {
-          lowEnergy += value;
-        }
-      }
+      const low = averageBand(beatDataArray, 0, lowEnd);
+      const mid = averageBand(beatDataArray, lowEnd, midEnd);
+      const high = averageBand(beatDataArray, midEnd, totalBins);
 
-      const lowAvg = lowEnergy / lowBandLimit / 255;
-      const overallAvg = overallEnergy / beatDataArray.length / 255;
-      const beat = Math.min(1, lowAvg * 1.3 + overallAvg * 0.55);
+      const overall = Math.min(1, low * 0.45 + mid * 0.35 + high * 0.2);
 
-      smoothedBeat = smoothedBeat * 0.72 + beat * 0.28;
-      const shift = -8 * smoothedBeat;
-      setBeatVars(smoothedBeat, shift);
+      const previousLow = smoothedSpectrum.low;
+      const previousMid = smoothedSpectrum.mid;
+      const transient = Math.max(
+        0,
+        (low - previousLow) * 2.2,
+        (mid - previousMid) * 1.7,
+      );
+
+      smoothedSpectrum.low = smoothedSpectrum.low * 0.74 + low * 0.26;
+      smoothedSpectrum.mid = smoothedSpectrum.mid * 0.76 + mid * 0.24;
+      smoothedSpectrum.high = smoothedSpectrum.high * 0.8 + high * 0.2;
+      smoothedSpectrum.overall = smoothedSpectrum.overall * 0.72 + overall * 0.28;
+
+      rhythmHit = Math.max(transient, rhythmHit * 0.84);
+
+      // Bass drives vertical pulse, mids and highs add subtle counter-motion.
+      const shift = -14 * smoothedSpectrum.low + 4 * smoothedSpectrum.mid - 2.5 * smoothedSpectrum.high;
+      setBeatVars(smoothedSpectrum, shift, rhythmHit);
 
       beatRafId = window.requestAnimationFrame(renderBeat);
     };
@@ -258,7 +298,13 @@ document.addEventListener('DOMContentLoaded', () => {
       beatRafId = null;
     }
 
-    smoothedBeat = 0;
+    smoothedSpectrum = {
+      low: 0,
+      mid: 0,
+      high: 0,
+      overall: 0,
+    };
+    rhythmHit = 0;
     resetBeatVars();
   }
 
