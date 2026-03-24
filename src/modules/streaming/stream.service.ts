@@ -110,7 +110,6 @@ export class StreamService {
 
     req.on('close', () => {
       this.listenersCount = Math.max(0, this.listenersCount - 1);
-      this.logger.debug(`Client disconnected from "${track.name}". Listeners: ${this.listenersCount}`);
       s3Stream.destroy();
     });
 

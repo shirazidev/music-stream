@@ -227,7 +227,6 @@ export class TrackRepository implements OnModuleInit, OnModuleDestroy {
   private async parseDurationFromS3(key: string): Promise<number | null> {
     const s3Config = this.config.s3;
     try {
-      this.logger.debug(`Parsing duration from ID3 tags: ${key}`);
       const command = new GetObjectCommand({
         Bucket: s3Config.bucketName,
         Key: key,

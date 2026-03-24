@@ -139,11 +139,21 @@ document.addEventListener('DOMContentLoaded', () => {
   let isUserPaused = false;
   let isSyncInFlight = false;
   let hasHydrated = false;
+  let handoffTriggeredForTrack = false;
   let beatRafId = null;
   let audioContext = null;
   let mediaSourceNode = null;
   let analyserNode = null;
   let beatDataArray = null;
+  let lastVisualizerFrameTime = 0;
+  let lastAppliedSpectrum = {
+    low: -1,
+    mid: -1,
+    high: -1,
+    overall: -1,
+    shift: -999,
+    transient: -1,
+  };
   let smoothedSpectrum = {
     low: 0,
     mid: 0,
@@ -153,7 +163,36 @@ document.addEventListener('DOMContentLoaded', () => {
   let rhythmHit = 0;
   let isStartingPlayback = false;
 
+  const isIOS =
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isMobileViewport = window.matchMedia('(max-width: 768px)').matches;
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const visualizerLiteMode = isIOS || isMobileViewport || prefersReducedMotion;
+  const visualizerDisabled = prefersReducedMotion;
+  const visualizerFrameMs = visualizerLiteMode ? 75 : 34;
+
+  if (visualizerLiteMode) {
+    document.body.classList.add('visualizer-lite');
+  }
+
+  if (visualizerDisabled) {
+    document.body.classList.add('visualizer-off');
+  }
+
   elements.audio.volume = Number(elements.volumeSlider.value) / 100;
+  elements.audio.preload = 'auto';
+  elements.audio.playsInline = true;
+  elements.audio.setAttribute('playsinline', '');
+
+  if ('audioSession' in navigator && navigator.audioSession) {
+    try {
+      navigator.audioSession.type = 'playback';
+    } catch {
+      // Ignore unsupported audioSession assignment failures.
+    }
+  }
+
   playbackSync.start();
   ui.setLoading(true);
 
@@ -166,6 +205,28 @@ document.addEventListener('DOMContentLoaded', () => {
     const mid = Math.min(Math.max(spectrum.mid, 0), 1);
     const high = Math.min(Math.max(spectrum.high, 0), 1);
     const overall = Math.min(Math.max(spectrum.overall, 0), 1);
+
+    const minDelta = visualizerLiteMode ? 0.03 : 0.015;
+    const isUnchanged =
+      Math.abs(low - lastAppliedSpectrum.low) < minDelta &&
+      Math.abs(mid - lastAppliedSpectrum.mid) < minDelta &&
+      Math.abs(high - lastAppliedSpectrum.high) < minDelta &&
+      Math.abs(overall - lastAppliedSpectrum.overall) < minDelta &&
+      Math.abs(shiftPx - lastAppliedSpectrum.shift) < (visualizerLiteMode ? 0.9 : 0.4) &&
+      Math.abs(transient - lastAppliedSpectrum.transient) < minDelta;
+
+    if (isUnchanged) {
+      return;
+    }
+
+    lastAppliedSpectrum = {
+      low,
+      mid,
+      high,
+      overall,
+      shift: shiftPx,
+      transient,
+    };
 
     document.body.classList.add('beat-reactive');
     document.documentElement.style.setProperty('--beat-intensity', overall.toFixed(3));
@@ -186,6 +247,14 @@ document.addEventListener('DOMContentLoaded', () => {
     document.documentElement.style.setProperty('--band-mid', '0');
     document.documentElement.style.setProperty('--band-high', '0');
     document.documentElement.style.setProperty('--rhythm-hit', '0');
+    lastAppliedSpectrum = {
+      low: -1,
+      mid: -1,
+      high: -1,
+      overall: -1,
+      shift: -999,
+      transient: -1,
+    };
   }
 
   function averageBand(data, start, end) {
@@ -202,6 +271,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function ensureBeatAnalyzer() {
+    if (visualizerDisabled) {
+      return false;
+    }
+
     if (analyserNode && beatDataArray) {
       return true;
     }
@@ -213,7 +286,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!audioContext) {
-        audioContext = new AudioCtx();
+        audioContext = new AudioCtx({ latencyHint: 'playback' });
       }
 
       if (!mediaSourceNode) {
@@ -223,8 +296,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (!analyserNode) {
         analyserNode = audioContext.createAnalyser();
-        analyserNode.fftSize = 256;
-        analyserNode.smoothingTimeConstant = 0.84;
+        analyserNode.fftSize = visualizerLiteMode ? 128 : 256;
+        analyserNode.smoothingTimeConstant = visualizerLiteMode ? 0.9 : 0.84;
         mediaSourceNode.connect(analyserNode);
       }
 
@@ -237,6 +310,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function startBeatReactiveWallpaper() {
+    if (visualizerDisabled || document.hidden) {
+      return;
+    }
+
     if (!ensureBeatAnalyzer()) {
       return;
     }
@@ -249,11 +326,22 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    const renderBeat = () => {
+    const renderBeat = (timestamp) => {
       if (!analyserNode || !beatDataArray || elements.audio.paused) {
         beatRafId = null;
         return;
       }
+
+      if (document.hidden) {
+        beatRafId = null;
+        return;
+      }
+
+      if (timestamp - lastVisualizerFrameTime < visualizerFrameMs) {
+        beatRafId = window.requestAnimationFrame(renderBeat);
+        return;
+      }
+      lastVisualizerFrameTime = timestamp;
 
       analyserNode.getByteFrequencyData(beatDataArray);
 
@@ -305,6 +393,7 @@ document.addEventListener('DOMContentLoaded', () => {
       overall: 0,
     };
     rhythmHit = 0;
+    lastVisualizerFrameTime = 0;
     resetBeatVars();
   }
 
@@ -382,6 +471,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (currentTrackKey !== state.track.key) {
         currentTrackKey = state.track.key;
+        handoffTriggeredForTrack = false;
 
         if (!isUserPaused) {
           await beginPlayback(state.track.key);
@@ -445,13 +535,33 @@ document.addEventListener('DOMContentLoaded', () => {
 
   elements.audio.addEventListener('playing', () => {
     startBeatReactiveWallpaper().catch(() => {});
+    handoffTriggeredForTrack = false;
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.playbackState = 'playing';
+    }
     ui.setPlaying(true);
     ui.setConnection('connected', 'Live');
     ui.setStatus('Playing live stream');
   });
 
+  elements.audio.addEventListener('timeupdate', () => {
+    if (isUserPaused || !Number.isFinite(elements.audio.duration) || elements.audio.duration <= 0) {
+      return;
+    }
+
+    const remainingSec = elements.audio.duration - elements.audio.currentTime;
+    if (remainingSec <= 1.2 && !handoffTriggeredForTrack) {
+      handoffTriggeredForTrack = true;
+      syncPlaybackState();
+    }
+  });
+
   elements.audio.addEventListener('pause', () => {
     stopBeatReactiveWallpaper();
+
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.playbackState = 'paused';
+    }
 
     if (!isUserPaused) {
       return;
@@ -482,8 +592,43 @@ document.addEventListener('DOMContentLoaded', () => {
     stopBeatReactiveWallpaper();
     ui.setStatus('Waiting for next live track…');
     ui.setConnection('loading', 'Transitioning');
-    scheduleNextPoll(120);
+    handoffTriggeredForTrack = true;
+    syncPlaybackState();
   });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stopBeatReactiveWallpaper();
+      return;
+    }
+
+    if (!elements.audio.paused) {
+      startBeatReactiveWallpaper().catch(() => {});
+    }
+  });
+
+  if ('mediaSession' in navigator) {
+    try {
+      navigator.mediaSession.playbackState = 'paused';
+      navigator.mediaSession.setActionHandler('play', async () => {
+        isUserPaused = false;
+        if (currentTrackKey) {
+          await beginPlayback(currentTrackKey);
+        } else {
+          await syncPlaybackState();
+        }
+      });
+      navigator.mediaSession.setActionHandler('pause', () => {
+        isUserPaused = true;
+        elements.audio.pause();
+      });
+      navigator.mediaSession.setActionHandler('nexttrack', async () => {
+        await syncPlaybackState();
+      });
+    } catch {
+      // Ignore platforms that expose mediaSession without full action support.
+    }
+  }
 
   syncPlaybackState();
 });

@@ -116,10 +116,6 @@ export class PlaybackEngine implements OnModuleInit, OnModuleDestroy {
     const alreadyElapsed = Date.now() - startedAt;
     const remaining = Math.max(durationMs - alreadyElapsed, 0);
 
-    this.logger.debug(
-      `"${track.name}" — duration: ${durationMs}ms, remaining: ${remaining}ms`,
-    );
-
     this.advanceTimer = setTimeout(() => {
       this.advance().catch((err) =>
         this.logger.error('Error advancing track', err),
