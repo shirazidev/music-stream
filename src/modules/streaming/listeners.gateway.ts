@@ -6,7 +6,6 @@ import {
 } from '@nestjs/websockets';
 import { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
-import { StreamService } from './stream.service';
 
 @WebSocketGateway({
   namespace: '/listeners',
@@ -25,35 +24,50 @@ export class ListenersGateway
   @WebSocketServer()
   private server!: Server;
 
-  private unsubscribe?: () => void;
-
-  constructor(private readonly streamService: StreamService) {}
+  // Track active clientIds. Map from clientId to number of active sockets (tabs) open by that client.
+  private activeClients = new Map<string, number>();
 
   onModuleInit(): void {
-    this.unsubscribe = this.streamService.onListenersChange((count) => {
-      this.emitCount(count);
-    });
+    // No-op
   }
 
   onModuleDestroy(): void {
-    this.unsubscribe?.();
+    // No-op
   }
 
   handleConnection(client: Socket): void {
-    client.emit('listeners:count', {
-      count: this.streamService.getListenersCount(),
-    });
+    const clientId = this.getClientId(client);
+    const count = this.activeClients.get(clientId) ?? 0;
+    this.activeClients.set(clientId, count + 1);
+
+    this.emitCount();
   }
 
-  handleDisconnect(): void {
-    // No-op. Streaming requests are the source of truth for listener counting.
+  handleDisconnect(client: Socket): void {
+    const clientId = this.getClientId(client);
+    const count = this.activeClients.get(clientId);
+
+    if (count) {
+      if (count <= 1) {
+        this.activeClients.delete(clientId);
+      } else {
+        this.activeClients.set(clientId, count - 1);
+      }
+    }
+
+    this.emitCount();
   }
 
-  private emitCount(count: number): void {
+  private getClientId(client: Socket): string {
+    const rawId = client.handshake.query.clientId;
+    return typeof rawId === 'string' ? rawId : client.id;
+  }
+
+  private emitCount(): void {
     if (!this.server) {
       return;
     }
 
-    this.server.emit('listeners:count', { count });
+    this.server.emit('listeners:count', { count: this.activeClients.size });
   }
 }

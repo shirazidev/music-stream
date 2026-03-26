@@ -166,14 +166,19 @@ document.addEventListener('DOMContentLoaded', () => {
   const playbackStateUrl = elements.playerRoot.dataset.playbackStateUrl;
   const streamUrl = elements.playerRoot.dataset.streamUrl;
 
+  const docEl = document.documentElement;
+  const docBody = document.body;
+
   let currentTrackKey = null;
   let currentTrackToken = null;
   let pollTimer = null;
+  let activePollController = null;
   let isUserPaused = false;
   let isSyncInFlight = false;
   let hasHydrated = false;
   let handoffTriggeredForTrack = false;
   let beatRafId = null;
+  let isVisualizerStarting = false;
   let audioContext = null;
   let mediaSourceNode = null;
   let analyserNode = null;
@@ -197,7 +202,9 @@ document.addEventListener('DOMContentLoaded', () => {
   let isStartingPlayback = false;
   let lastReconnectAttemptMs = 0;
   let reconnectTimer = null;
+  let reconnectDelay = 3200;
   let listenersSocket = null;
+  let listenersSocketRetryTimer = null;
   const listenerSessionStorageKey = 'music-stream-listener-id';
   let visualizerBars = [];
 
@@ -214,16 +221,29 @@ document.addEventListener('DOMContentLoaded', () => {
   const visualizerFrameMs = visualizerLiteMode ? 75 : 34;
   const linearVisualizerBarCount =
     !visualizerLiteMode && isDesktopViewport ? 28 : 18;
+  const INV_255 = 1 / 255;
 
   if (visualizerLiteMode) {
-    document.body.classList.add('visualizer-lite');
+    docBody.classList.add('visualizer-lite');
   }
 
   if (visualizerDisabled) {
-    document.body.classList.add('visualizer-off');
+    docBody.classList.add('visualizer-off');
   }
 
-  elements.audio.volume = Number(elements.volumeSlider.value) / 100;
+  // Load saved volume
+  const savedVolume = window.localStorage.getItem('music-stream-volume');
+  let initialVolume = 75;
+  if (savedVolume !== null) {
+      const parsed = parseInt(savedVolume, 10);
+      if (!isNaN(parsed) && parsed >= 0 && parsed <= 100) {
+          initialVolume = parsed;
+      }
+  }
+  elements.volumeSlider.value = initialVolume;
+  elements.audio.volume = initialVolume / 100;
+  elements.volumeValue.textContent = `${initialVolume}%`;
+
   elements.audio.preload = 'auto';
   elements.audio.playsInline = true;
   elements.audio.setAttribute('playsinline', '');
@@ -324,37 +344,19 @@ document.addEventListener('DOMContentLoaded', () => {
       transient,
     };
 
-    document.body.classList.add('beat-reactive');
-    document.documentElement.style.setProperty(
-      '--beat-intensity',
-      overall.toFixed(3),
-    );
-    document.documentElement.style.setProperty(
-      '--beat-shift',
-      `${shiftPx.toFixed(2)}px`,
-    );
-    document.documentElement.style.setProperty(
-      '--beat-glow',
-      (0.15 + overall * 0.85).toFixed(3),
-    );
-    document.documentElement.style.setProperty('--band-low', low.toFixed(3));
-    document.documentElement.style.setProperty('--band-mid', mid.toFixed(3));
-    document.documentElement.style.setProperty('--band-high', high.toFixed(3));
-    document.documentElement.style.setProperty(
-      '--rhythm-hit',
-      Math.min(Math.max(transient, 0), 1).toFixed(3),
-    );
+    docBody.classList.add('beat-reactive');
+    
+    // Batch CSS property updates to minimize layout thrashing
+    const glow = (0.15 + overall * 0.85).toFixed(3);
+    const rhythmHitClamped = Math.min(Math.max(transient, 0), 1).toFixed(3);
+    
+    docEl.style.cssText = `--beat-intensity:${overall.toFixed(3)};--beat-shift:${shiftPx.toFixed(2)}px;--beat-glow:${glow};--band-low:${low.toFixed(3)};--band-mid:${mid.toFixed(3)};--band-high:${high.toFixed(3)};--rhythm-hit:${rhythmHitClamped};`;
   }
 
   function resetBeatVars() {
-    document.body.classList.remove('beat-reactive');
-    document.documentElement.style.setProperty('--beat-intensity', '0');
-    document.documentElement.style.setProperty('--beat-shift', '0px');
-    document.documentElement.style.setProperty('--beat-glow', '0.2');
-    document.documentElement.style.setProperty('--band-low', '0');
-    document.documentElement.style.setProperty('--band-mid', '0');
-    document.documentElement.style.setProperty('--band-high', '0');
-    document.documentElement.style.setProperty('--rhythm-hit', '0');
+    docBody.classList.remove('beat-reactive');
+    docEl.style.cssText = '--beat-intensity:0;--beat-shift:0px;--beat-glow:0.2;--band-low:0;--band-mid:0;--band-high:0;--rhythm-hit:0;';
+    
     lastAppliedSpectrum = {
       low: -1,
       mid: -1,
@@ -376,26 +378,22 @@ document.addEventListener('DOMContentLoaded', () => {
       Math.floor(data.length / visualizerBars.length),
     );
     const midpoint = (visualizerBars.length - 1) / 2;
+    const count = visualizerBars.length;
 
-    visualizerBars.forEach((bar, index) => {
+    for (let index = 0; index < count; index++) {
+      const bar = visualizerBars[index];
       const start = index * binsPerBar;
-      const end =
-        index === visualizerBars.length - 1 ? data.length : start + binsPerBar;
+      const end = index === count - 1 ? data.length : start + binsPerBar;
       const level = averageBand(data, start, end);
-      const distanceFromCenter =
-        Math.abs(index - midpoint) / Math.max(1, midpoint);
+      const distanceFromCenter = Math.abs(index - midpoint) / Math.max(1, midpoint);
       const waveEnvelope = 1 - distanceFromCenter * 0.45;
       const easedLevel = Math.min(1, 0.06 + level * 1.15 * waveEnvelope);
       const previousLevel = Number.parseFloat(
         bar.style.getPropertyValue('--bar-level') || '0.08',
       );
       const smoothedLevel = previousLevel * 0.45 + easedLevel * 0.55;
-      bar.style.setProperty('--bar-level', smoothedLevel.toFixed(3));
-      bar.style.setProperty(
-        '--bar-glow',
-        Math.min(1, smoothedLevel * 0.75).toFixed(3),
-      );
-    });
+      bar.style.cssText = `--bar-index:${index};--bar-level:${smoothedLevel.toFixed(3)};--bar-glow:${Math.min(1, smoothedLevel * 0.75).toFixed(3)};`;
+    }
   }
 
   function resetLinearVisualizer() {
@@ -403,10 +401,11 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    visualizerBars.forEach((bar) => {
-      bar.style.setProperty('--bar-level', '0.06');
-      bar.style.setProperty('--bar-glow', '0');
-    });
+    const count = visualizerBars.length;
+    for (let index = 0; index < count; index++) {
+      const bar = visualizerBars[index];
+      bar.style.cssText = `--bar-index:${index};--bar-level:0.06;--bar-glow:0;`;
+    }
   }
 
   function averageBand(data, start, end) {
@@ -419,7 +418,7 @@ document.addEventListener('DOMContentLoaded', () => {
       total += data[i];
     }
 
-    return total / count / 255;
+    return (total / count) * INV_255;
   }
 
   function ensureBeatAnalyzer() {
@@ -462,7 +461,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function startBeatReactiveWallpaper() {
-    if (visualizerDisabled || document.hidden) {
+    if (visualizerDisabled || document.hidden || isVisualizerStarting) {
       return;
     }
 
@@ -470,8 +469,14 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    if (audioContext?.state === 'suspended') {
-      await audioContext.resume();
+    isVisualizerStarting = true;
+
+    try {
+        if (audioContext?.state === 'suspended') {
+            await audioContext.resume();
+        }
+    } finally {
+        isVisualizerStarting = false;
     }
 
     if (beatRafId) {
@@ -566,8 +571,10 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    const clientId = getListenerClientId();
     listenersSocket = window.io('/listeners', {
       transports: ['websocket'],
+      query: { clientId },
     });
 
     listenersSocket.on('listeners:count', (payload) => {
@@ -586,12 +593,12 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    window.setTimeout(() => {
+    listenersSocketRetryTimer = window.setTimeout(() => {
       connectListenersSocketWithRetry(attempt + 1);
     }, 300);
   }
 
-  function queueHardReconnect(delayMs = 3200) {
+  function queueHardReconnect() {
     if (isUserPaused || !currentTrackKey || reconnectTimer) {
       return;
     }
@@ -604,21 +611,26 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       const now = Date.now();
-      if (now - lastReconnectAttemptMs < 5000) {
+      if (now - lastReconnectAttemptMs < Math.max(1000, reconnectDelay - 500)) {
         return;
       }
 
       const likelyStarved =
         elements.audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA;
       if (!likelyStarved) {
+        // Recovered naturally
+        reconnectDelay = 3200;
         return;
       }
 
       lastReconnectAttemptMs = now;
+      // Exponential backoff, cap at 30 seconds
+      reconnectDelay = Math.min(30000, reconnectDelay * 2.0);
+      
       beginPlayback(currentTrackKey, currentTrackToken, {
         forceReload: true,
       }).catch(() => {});
-    }, delayMs);
+    }, reconnectDelay);
   }
 
   async function beginPlayback(trackKey, trackToken, options = {}) {
@@ -651,6 +663,8 @@ document.addEventListener('DOMContentLoaded', () => {
       ui.setPlaying(true);
       ui.setStatus('Playing live stream');
       ui.setConnection('connected', 'Live');
+      // Reset reconnect delay on success
+      reconnectDelay = 3200;
     } catch {
       ui.setPlaying(false);
       ui.setStatus('Ready to play');
@@ -661,7 +675,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  function scheduleNextPoll(delayMs = 2000) {
+  function scheduleNextPoll(delayMs) {
     window.clearTimeout(pollTimer);
     pollTimer = window.setTimeout(() => {
       syncPlaybackState();
@@ -669,18 +683,21 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function syncPlaybackState() {
-    if (isSyncInFlight) {
-      return;
+    if (activePollController) {
+      // Abort any pending fetch to avoid stale state causing flicker
+      activePollController.abort();
     }
-
-    isSyncInFlight = true;
+    
+    activePollController = new AbortController();
+    const signal = activePollController.signal;
 
     if (!hasHydrated) {
       ui.setLoading(true);
     }
 
     try {
-      const state = await fetchPlaybackState(playbackStateUrl);
+      isSyncInFlight = true;
+      const state = await fetchPlaybackState(playbackStateUrl, signal);
 
       if (!state.track) {
         ui.setStatus('Waiting for the next track');
@@ -717,7 +734,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         window.setTimeout(() => {
           ui.setTrackTransition('Synced to the live broadcast', false);
-        }, 260);
+        }, 260); // CSS transition delay
       } else {
         ui.setTrackTransition('Synced to the live broadcast', false);
       }
@@ -726,17 +743,33 @@ document.addEventListener('DOMContentLoaded', () => {
         elements.audio.paused ? 'Paused locally' : 'Playing live stream',
       );
 
+      // Smart polling: aim closer to the actual track end instead of a fixed 2s
       const remainingMs = (state.durationMs ?? 0) - (state.elapsedMs ?? 0);
-      const nextDelay = remainingMs > 0 && remainingMs < 2500 ? 450 : 2000;
+      let nextDelay = 2000;
+      if (remainingMs > 0) {
+        if (remainingMs < 3000) {
+           nextDelay = Math.max(100, remainingMs - 200); // 200ms before it's supposed to end
+        } else {
+           nextDelay = 2500;
+        }
+      }
+      
       scheduleNextPoll(nextDelay);
     } catch (error) {
+      if (error.name === 'AbortError') {
+        // Ignore aborted fetches due to parallel calls
+        return;
+      }
       console.error(error);
       ui.setConnection('disconnected', 'Retrying');
       ui.setStatus('Connection lost, reconnecting…');
       scheduleNextPoll(1800);
     } finally {
-      isSyncInFlight = false;
-      ui.setLoading(false);
+      if (activePollController?.signal === signal) {
+        activePollController = null;
+        isSyncInFlight = false;
+        ui.setLoading(false);
+      }
     }
   }
 
@@ -771,6 +804,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const value = Number(elements.volumeSlider.value);
     elements.audio.volume = value / 100;
     elements.volumeValue.textContent = `${value}%`;
+    window.localStorage.setItem('music-stream-volume', value);
   });
 
   elements.audio.addEventListener('playing', () => {
@@ -819,13 +853,13 @@ document.addEventListener('DOMContentLoaded', () => {
   elements.audio.addEventListener('waiting', () => {
     ui.setConnection('loading', 'Buffering');
     ui.setStatus('Buffering stream…');
-    queueHardReconnect(3600);
+    queueHardReconnect();
   });
 
   elements.audio.addEventListener('stalled', () => {
     ui.setConnection('disconnected', 'Reconnecting');
     ui.setStatus('Stream stalled, reconnecting…');
-    queueHardReconnect(2500);
+    queueHardReconnect();
     scheduleNextPoll(400);
   });
 
@@ -833,7 +867,7 @@ document.addEventListener('DOMContentLoaded', () => {
     stopBeatReactiveWallpaper();
     ui.setConnection('disconnected', 'Reconnecting');
     ui.setStatus('Playback error, reconnecting…');
-    queueHardReconnect(2000);
+    queueHardReconnect();
     scheduleNextPoll(500);
   });
 
@@ -884,6 +918,9 @@ document.addEventListener('DOMContentLoaded', () => {
   connectListenersSocketWithRetry();
 
   window.addEventListener('beforeunload', () => {
+    if (listenersSocketRetryTimer) {
+        window.clearTimeout(listenersSocketRetryTimer);
+    }
     if (listenersSocket) {
       listenersSocket.close();
       listenersSocket = null;
