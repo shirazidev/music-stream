@@ -215,15 +215,29 @@ export class StreamService {
     const listenerSessionId = countsAsListener
       ? this.resolveListenerSessionId(req)
       : null;
-    let requestClosed = false;
+    let listenerClosed = false;
 
     if (listenerSessionId) {
       this.addListenerSession(listenerSessionId);
     }
 
+    const finalizeListenerSession = () => {
+      if (listenerClosed) {
+        return;
+      }
+
+      listenerClosed = true;
+
+      if (listenerSessionId) {
+        this.removeListenerSession(listenerSessionId);
+      }
+
+      s3Stream.destroy();
+    };
+
     // Attach stream event handlers BEFORE piping
     s3Stream.on('error', (err: Error) => {
-      if (requestClosed || this.isClientAbortError(err)) {
+      if (listenerClosed || this.isClientAbortError(err)) {
         this.logger.debug(`Stream closed by client: ${err.message}`);
         return;
       }
@@ -235,17 +249,9 @@ export class StreamService {
       if (!res.writableEnded) res.end();
     });
 
-    req.on('close', () => {
-      if (requestClosed) {
-        return;
-      }
-
-      requestClosed = true;
-      if (listenerSessionId) {
-        this.removeListenerSession(listenerSessionId);
-      }
-      s3Stream.destroy();
-    });
+    req.on('aborted', finalizeListenerSession);
+    res.on('close', finalizeListenerSession);
+    res.on('finish', finalizeListenerSession);
 
     s3Stream.pipe(res);
   }

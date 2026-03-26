@@ -119,10 +119,29 @@ describe('StreamService', () => {
     firstRequest.emit('close');
     expect(service.getListenersCount()).toBe(2);
 
-    secondRequestSameClient.emit('close');
+    firstResponse.emit('close');
+    expect(service.getListenersCount()).toBe(2);
+
+    secondResponseSameClient.emit('close');
     expect(service.getListenersCount()).toBe(1);
 
-    thirdRequestOtherClient.emit('close');
+    thirdResponseOtherClient.emit('close');
+    expect(service.getListenersCount()).toBe(0);
+  });
+
+  it('does not drop a listener when the request closes before the response stream', async () => {
+    const service = new StreamService(playbackEngineMock, trackRepositoryMock);
+
+    const request = createRequest('listener-a');
+    const response = createResponse();
+
+    await service.handleStreamRequest(request as never, response as never);
+    expect(service.getListenersCount()).toBe(1);
+
+    request.emit('close');
+    expect(service.getListenersCount()).toBe(1);
+
+    response.emit('close');
     expect(service.getListenersCount()).toBe(0);
   });
 });
