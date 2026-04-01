@@ -278,15 +278,19 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function buildStreamUrl(trackKey, trackToken) {
-    const tokenSuffix = trackToken
-      ? `&token=${encodeURIComponent(trackToken)}`
-      : '';
-    const listenerClientId = getListenerClientId();
-    const clientSuffix = listenerClientId
-      ? `&clientId=${encodeURIComponent(listenerClientId)}`
-      : '';
-    return `${streamUrl}?track=${encodeURIComponent(trackKey)}${tokenSuffix}${clientSuffix}`;
-  }
+      const url = new URL(streamUrl, window.location.href);
+      if (trackKey) {
+        url.searchParams.set('track', trackKey);
+      }
+      if (trackToken) {
+        url.searchParams.set('token', trackToken);
+      }
+      const listenerClientId = getListenerClientId();
+      if (listenerClientId) {
+        url.searchParams.set('clientId', listenerClientId);
+      }
+      // Return relative or absolute URL (url.href works universally and properly encodes things)
+      return url.href;
 
   function getListenerClientId() {
     try {
