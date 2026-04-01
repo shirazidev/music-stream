@@ -984,3 +984,273 @@ body.is-standalone .app-topbar {
   gap: 4px;
 }
 }
+
+/* --- SPOTIFY MOBILE SPRING THEME OVERRIDES --- */
+:root {
+  --spring-bg: linear-gradient(170deg, #b9fbc0 0%, #171717 65%, #121212 100%);
+  --spring-card: transparent;
+  --spring-accent: #1db954;
+  --spring-accent-hover: #1ed760;
+  --text-primary: #ffffff;
+  --text-secondary: #b3b3b3;
+  --icon-color: #b3b3b3;
+  --icon-hover: #ffffff;
+  --art-shadow: 0 16px 40px rgba(0,0,0,0.5);
+}
+
+body {
+  background: #121212;
+  overflow: hidden;
+}
+
+body::before, body::after {
+  display: none !important;
+}
+
+.app-shell {
+  background: var(--spring-bg);
+  min-height: 100vh;
+  padding: 0;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.app-topbar, .haft-seen-chip {
+  display: none !important;
+}
+
+.page {
+  max-width: 500px;
+  width: 100%;
+  margin: 0 auto;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px 32px;
+}
+
+.playlist-header {
+  margin-bottom: 2rem;
+  padding-top: 2rem;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.playlist-selector {
+  position: relative;
+  background: rgba(0, 0, 0, 0.4);
+  border-radius: 20px;
+  backdrop-filter: blur(10px);
+}
+
+.spotify-select {
+  appearance: none;
+  background: transparent;
+  border: none;
+  padding: 8px 32px 8px 16px;
+  color: white;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+}
+
+.select-icon {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+  fill: white;
+}
+
+.spotify-mobile-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  border: none;
+}
+
+.cover-art-container {
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  margin-bottom: 32px;
+  border-radius: 8px;
+  box-shadow: var(--art-shadow);
+  overflow: hidden;
+}
+
+.cover-art-placeholder {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  background: #282828;
+}
+
+.art-gradient {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(135deg, #1db954 0%, #ffb3c6 50%, #fcec9c 100%);
+  animation: art-spin 20s ease-in-out infinite alternate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.art-logo {
+  width: 50%;
+  height: 50%;
+  filter: drop-shadow(0 0 10px rgba(0,0,0,0.2));
+}
+
+@keyframes art-spin {
+  0% { transform: scale(1.1) rotate(-5deg); background-position: 0% 0%; }
+  100% { transform: scale(1.2) rotate(5deg); background-position: 100% 100%; }
+}
+
+.track-info-section {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 32px;
+}
+
+.track-titles {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.track-title {
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 4px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track-artist {
+  font-size: 1.05rem;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.like-button {
+  color: var(--icon-color);
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+  margin-left: 16px;
+}
+.like-button:hover, .like-button:active {
+  color: #1db954;
+}
+
+.progress-bar {
+  background: rgba(255,255,255,0.1) !important;
+  height: 4px !important;
+  border-radius: 2px !important;
+  margin-bottom: 8px !important;
+}
+.progress-fill {
+  background: var(--text-primary) !important;
+}
+.progress-time {
+  font-size: 0.75rem;
+  color: var(--text-secondary) !important;
+}
+
+.spotify-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 24px 0;
+}
+
+.control-btn-aux {
+  background: none;
+  border: none;
+  color: var(--icon-color);
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.control-btn-aux:hover {
+  color: var(--icon-hover);
+}
+
+.play-pause-wrapper {
+  width: 68px;
+  height: 68px;
+  background: var(--spring-accent);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #000;
+  cursor: pointer;
+  transition: transform 0.1s, box-shadow 0.1s;
+}
+
+.play-pause-wrapper:active {
+  transform: scale(0.96);
+  box-shadow: none;
+}
+
+.control-btn-pliy {
+  background: none;
+  border: none;
+  color: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+}
+
+.spotify-bottom-bar {
+  margin-top: auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.4);
+  border-radius: 8px;
+  padding: 12px 16px;
+}
+
+.device-connect {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--spring-accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.up-next {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  max-width: 150px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }
+.linear-visualizer { display: none !important; }
+.progress-panel { border: none !important; background: transparent !important; padding: 0 !important; margin-bottom: 24px !important; }
+.progress-meta { display: none !important; }
+.progress-time { display: flex !important; justify-content: space-between !important; font-size: 0.75rem !important; margin-top: 4px !important; color: var(--text-secondary) !important; font-weight: 500; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+.progress-time > .time { width: 100%; display: flex; justify-content: space-between; }
+.progress-time > .time span { opacity: 0.8; }
+.progress-glow { display: none !important; }

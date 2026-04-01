@@ -8,6 +8,7 @@ export interface TrackMetadata {
 export interface Track {
   key: string;
   name: string;
+  playlistId: string;
   size: number;
   lastModified: Date;
   metadata: TrackMetadata;

@@ -3,95 +3,98 @@ import { Track } from '../../domain';
 import { TrackRepository } from '../storage/track.repository';
 import { ShuffleService } from './shuffle.service';
 
-/**
- * Owns the ordered queue of tracks to be played.
- *
- * Responsibilities:
- *  - Building and maintaining a shuffled playlist
- *  - Advancing to the next track on demand
- *  - Exposing current track without any timing or scheduling logic
- *
- * This service is intentionally stateless with respect to time —
- * all scheduling belongs to PlaybackEngine.
- */
+interface PlaylistState {
+  queue: Track[];
+  currentIndex: number;
+  currentTrack: Track | null;
+  previousTrack: Track | null;
+  lastPlayedKey: string | null;
+}
+
 @Injectable()
 export class PlaylistService {
   private readonly logger = new Logger(PlaylistService.name);
-
-  private queue: Track[] = [];
-  private currentIndex = 0;
-  private currentTrack: Track | null = null;
-  private previousTrack: Track | null = null;
-  private lastPlayedKey: string | null = null;
+  private states = new Map<string, PlaylistState>();
 
   constructor(
     private readonly trackRepository: TrackRepository,
     private readonly shuffleService: ShuffleService,
   ) {}
 
-  // ─── Public API ────────────────────────────────────────────────────────────
-
-  /**
-   * Returns the currently active track.
-   * Auto-starts playback if no track is loaded yet.
-   */
-  getCurrentTrack(): Track | null {
-    if (!this.currentTrack) {
-      this.advance();
+  private getState(playlistId: string): PlaylistState {
+    let state = this.states.get(playlistId);
+    if (!state) {
+      state = {
+        queue: [],
+        currentIndex: 0,
+        currentTrack: null,
+        previousTrack: null,
+        lastPlayedKey: null,
+      };
+      this.states.set(playlistId, state);
     }
-    return this.currentTrack;
+    return state;
   }
 
-  /**
-   * Advances to the next track in the queue.
-   * Rebuilds the queue when exhausted.
-   * Returns null when no tracks are available.
-   */
-  getNextTrack(): Track | null {
-    return this.advance();
+  getCurrentTrack(playlistId: string): Track | null {
+    const state = this.getState(playlistId);
+    if (!state.currentTrack) {
+      this.advance(playlistId);
+    }
+    return state.currentTrack;
   }
 
-  getPreviousTrack(): Track | null {
-    return this.previousTrack;
+  getNextTrack(playlistId: string): Track | null {
+    return this.advance(playlistId);
   }
 
-  getUpcomingTrack(): Track | null {
-    if (this.currentIndex < 0 || this.currentIndex >= this.queue.length) {
+  getPreviousTrack(playlistId: string): Track | null {
+    return this.getState(playlistId).previousTrack;
+  }
+
+  getUpcomingTrack(playlistId: string): Track | null {
+    const state = this.getState(playlistId);
+    if (state.currentIndex < 0 || state.currentIndex >= state.queue.length) {
       return null;
     }
-
-    return this.queue[this.currentIndex] ?? null;
+    return state.queue[state.currentIndex] ?? null;
   }
 
-  // ─── Internal ──────────────────────────────────────────────────────────────
-
-  private advance(): Track | null {
-    const allTracks = this.trackRepository.getAll();
+  private advance(playlistId: string): Track | null {
+    const state = this.getState(playlistId);
+    const allTracks = this.trackRepository.getByPlaylist(playlistId);
 
     if (allTracks.length === 0) {
-      this.logger.warn('No tracks available in repository');
-      this.currentTrack = null;
+      this.logger.warn(
+        `No tracks available in repository for playlist [${playlistId}]`,
+      );
+      state.currentTrack = null;
       return null;
     }
 
-    if (this.queue.length === 0 || this.currentIndex >= this.queue.length) {
-      this.rebuildQueue(allTracks);
+    if (state.queue.length === 0 || state.currentIndex >= state.queue.length) {
+      this.rebuildQueue(playlistId, allTracks);
     }
 
-    if (this.queue.length === 0) return null;
+    if (state.queue.length === 0) return null;
 
-    const track = this.queue[this.currentIndex++];
-    this.previousTrack = this.currentTrack;
-    this.currentTrack = track;
-    this.lastPlayedKey = track.key;
+    const track = state.queue[state.currentIndex++];
+    state.previousTrack = state.currentTrack;
+    state.currentTrack = track;
+    state.lastPlayedKey = track.key;
 
-    this.logger.log(`Queue → "${track.name}" (${this.currentIndex}/${this.queue.length})`);
+    this.logger.log(
+      `[${playlistId}] Queue → "${track.name}" (${state.currentIndex}/${state.queue.length})`,
+    );
     return track;
   }
 
-  private rebuildQueue(tracks: Track[]): void {
-    this.queue = this.shuffleService.shuffle(tracks, this.lastPlayedKey);
-    this.currentIndex = 0;
-    this.logger.debug(`Playlist queue rebuilt: ${this.queue.length} tracks`);
+  private rebuildQueue(playlistId: string, tracks: Track[]): void {
+    const state = this.getState(playlistId);
+    state.queue = this.shuffleService.shuffle(tracks, state.lastPlayedKey);
+    state.currentIndex = 0;
+    this.logger.debug(
+      `Playlist [${playlistId}] queue rebuilt: ${state.queue.length} tracks`,
+    );
   }
 }

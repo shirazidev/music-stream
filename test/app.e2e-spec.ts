@@ -36,7 +36,9 @@ describe('StreamController (e2e)', () => {
           provide: StreamService,
           useValue: {
             handleStreamRequest: jest.fn(async (_req, res) => {
-              res.status(503).json({ status: 'idle', message: 'No tracks available' });
+              res
+                .status(503)
+                .json({ status: 'idle', message: 'No tracks available' });
             }),
           },
         },

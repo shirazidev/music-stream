@@ -8,127 +8,109 @@ import { PlaybackState, Track } from '../../domain';
 import { TrackRepository } from '../storage/track.repository';
 import { PlaylistService } from '../playlist/playlist.service';
 
-/**
- * Drift-free playback engine that owns ALL timing state.
- *
- * Responsibilities:
- *  - Knowing which track is currently playing and when it started
- *  - Scheduling automatic track advancement via a drift-corrected timer
- *  - Exposing the current PlaybackState snapshot for HTTP responses
- *
- * Intentionally has NO knowledge of HTTP, streaming, or S3 internals.
- */
+interface PlaybackEngineState {
+  currentTrack: Track | null;
+  trackStartedAt: Date | null;
+  advanceTimer: ReturnType<typeof setTimeout> | null;
+}
+
 @Injectable()
 export class PlaybackEngine implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PlaybackEngine.name);
-
-  private currentTrack: Track | null = null;
-  private trackStartedAt: Date | null = null;
-  private advanceTimer: ReturnType<typeof setTimeout> | null = null;
+  private states = new Map<string, PlaybackEngineState>();
 
   constructor(
     private readonly trackRepository: TrackRepository,
     private readonly playlist: PlaylistService,
   ) {}
 
-  // ─── Lifecycle ─────────────────────────────────────────────────────────────
-
   async onModuleInit(): Promise<void> {
-    await this.start();
+    // Lazily initialize playings
   }
 
   onModuleDestroy(): void {
-    this.clearTimer();
+    for (const [key, state] of this.states) {
+      if (state.advanceTimer) clearTimeout(state.advanceTimer);
+    }
   }
 
-  // ─── Public API ────────────────────────────────────────────────────────────
+  private getState(playlistId: string): PlaybackEngineState {
+    let state = this.states.get(playlistId);
+    if (!state) {
+      state = {
+        currentTrack: null,
+        trackStartedAt: null,
+        advanceTimer: null,
+      };
+      this.states.set(playlistId, state);
+    }
+    return state;
+  }
 
-  /**
-   * Returns a point-in-time snapshot of playback state.
-   * Triggers auto-start when the engine has not yet played anything.
-   */
-  async getPlaybackState(): Promise<PlaybackState> {
-    if (!this.currentTrack) {
-      await this.start();
+  async getPlaybackState(playlistId: string): Promise<PlaybackState> {
+    const state = this.getState(playlistId);
+    if (!state.currentTrack) {
+      await this.start(playlistId);
     }
 
-    const elapsedMs = this.trackStartedAt
-      ? Math.max(0, Date.now() - this.trackStartedAt.getTime())
+    const elapsedMs = state.trackStartedAt
+      ? Math.max(0, Date.now() - state.trackStartedAt.getTime())
       : 0;
 
-    const durationMs = this.currentTrack
-      ? await this.trackRepository.resolveDurationMs(this.currentTrack)
+    const durationMs = state.currentTrack
+      ? await this.trackRepository.resolveDurationMs(state.currentTrack)
       : null;
 
     return {
-      currentTrack: this.currentTrack,
-      previousTrack: this.playlist.getPreviousTrack(),
-      nextTrack: this.playlist.getUpcomingTrack(),
-      trackStartedAt: this.trackStartedAt ?? new Date(),
+      currentTrack: state.currentTrack,
+      previousTrack: this.playlist.getPreviousTrack(playlistId),
+      nextTrack: this.playlist.getUpcomingTrack(playlistId),
+      trackStartedAt: state.trackStartedAt ?? new Date(),
       elapsedMs,
       durationMs,
       progress: durationMs ? Math.min(elapsedMs / durationMs, 1) : null,
     };
   }
 
-  /**
-   * Manually skip to the next track (e.g. on stream error).
-   * Returns the new PlaybackState.
-   */
-  async skipToNext(): Promise<PlaybackState> {
-    await this.advance();
-    return this.getPlaybackState();
+  async skipToNext(playlistId: string): Promise<PlaybackState> {
+    await this.advance(playlistId);
+    return this.getPlaybackState(playlistId);
   }
 
-  // ─── Internal scheduling ───────────────────────────────────────────────────
-
-  private async start(): Promise<void> {
-    if (this.currentTrack) return;
-    await this.advance();
+  private async start(playlistId: string): Promise<void> {
+    const state = this.getState(playlistId);
+    if (state.currentTrack) return;
+    await this.advance(playlistId);
   }
 
-  private async advance(): Promise<void> {
-    this.clearTimer();
+  private async advance(playlistId: string): Promise<void> {
+    const state = this.getState(playlistId);
+    if (state.advanceTimer) {
+      clearTimeout(state.advanceTimer);
+      state.advanceTimer = null;
+    }
 
-    const track = this.playlist.getNextTrack();
+    const track = this.playlist.getNextTrack(playlistId);
 
     if (!track) {
-      this.logger.warn('No tracks available — playback halted');
-      this.currentTrack = null;
-      this.trackStartedAt = null;
+      this.logger.warn(
+        `No tracks available for playlist [${playlistId}] — playback halted`,
+      );
+      state.currentTrack = null;
+      state.trackStartedAt = null;
       return;
     }
 
-    this.currentTrack = track;
-    this.trackStartedAt = new Date();
+    state.currentTrack = track;
+    state.trackStartedAt = new Date();
 
-    this.logger.log(`Now playing: "${track.name}"`);
-
-    await this.scheduleNextAdvance(track);
-  }
-
-  /**
-   * Schedules the next track advancement after the current track's duration.
-   * Accounts for any elapsed time already spent (e.g. slow module init).
-   */
-  private async scheduleNextAdvance(track: Track): Promise<void> {
     const durationMs = await this.trackRepository.resolveDurationMs(track);
-
-    const startedAt = this.trackStartedAt?.getTime() ?? Date.now();
-    const alreadyElapsed = Date.now() - startedAt;
-    const remaining = Math.max(durationMs - alreadyElapsed, 0);
-
-    this.advanceTimer = setTimeout(() => {
-      this.advance().catch((err) =>
-        this.logger.error('Error advancing track', err),
-      );
-    }, remaining);
-  }
-
-  private clearTimer(): void {
-    if (this.advanceTimer) {
-      clearTimeout(this.advanceTimer);
-      this.advanceTimer = null;
+    if (durationMs > 0) {
+      state.advanceTimer = setTimeout(() => {
+        this.advance(playlistId).catch((err) =>
+          this.logger.error(`[${playlistId}] Auto-advance failed`, err),
+        );
+      }, durationMs);
     }
   }
 }

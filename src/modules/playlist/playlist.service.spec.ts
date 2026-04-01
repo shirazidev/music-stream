@@ -13,21 +13,36 @@ describe('PlaylistService', () => {
       name: 'Track 1',
       size: 1000,
       lastModified: new Date(),
-      metadata: { title: 'Track 1', artist: null, album: null, durationMs: null },
+      metadata: {
+        title: 'Track 1',
+        artist: null,
+        album: null,
+        durationMs: null,
+      },
     },
     {
       key: 'music/track2.mp3',
       name: 'Track 2',
       size: 2000,
       lastModified: new Date(),
-      metadata: { title: 'Track 2', artist: null, album: null, durationMs: null },
+      metadata: {
+        title: 'Track 2',
+        artist: null,
+        album: null,
+        durationMs: null,
+      },
     },
     {
       key: 'music/track3.mp3',
       name: 'Track 3',
       size: 3000,
       lastModified: new Date(),
-      metadata: { title: 'Track 3', artist: null, album: null, durationMs: null },
+      metadata: {
+        title: 'Track 3',
+        artist: null,
+        album: null,
+        durationMs: null,
+      },
     },
   ];
 

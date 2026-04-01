@@ -1,5 +1,15 @@
-import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { GetObjectCommand, ListObjectsV2Command, S3Client } from '@aws-sdk/client-s3';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
+import {
+  GetObjectCommand,
+  ListObjectsV2Command,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { Readable } from 'stream';
 import { AppConfigService } from '../../common/config/app-config.service';
 import { Track, TrackMetadata } from '../../domain';
@@ -24,7 +34,14 @@ export class TrackRepository implements OnModuleInit, OnModuleDestroy {
   /** 128 kbps assumed when no ID3 duration tag is found */
   private readonly assumedBitrateKbps = 128;
   private readonly refreshIntervalMs = 5 * 60 * 1000;
-  private readonly supportedAudioExtensions = ['.mp3', '.m4a', '.aac', '.ogg', '.wav', '.flac'];
+  private readonly supportedAudioExtensions = [
+    '.mp3',
+    '.m4a',
+    '.aac',
+    '.ogg',
+    '.wav',
+    '.flac',
+  ];
 
   constructor(
     @Inject(S3_CLIENT) private readonly s3: S3Client,
@@ -50,6 +67,15 @@ export class TrackRepository implements OnModuleInit, OnModuleDestroy {
 
   getAll(): Track[] {
     return this.tracks;
+  }
+
+  getPlaylists(): string[] {
+    const ids = new Set(this.tracks.map((t) => t.playlistId));
+    return Array.from(ids).sort();
+  }
+
+  getByPlaylist(playlistId: string): Track[] {
+    return this.tracks.filter((t) => t.playlistId === playlistId);
   }
 
   getCount(): number {
@@ -119,7 +145,10 @@ export class TrackRepository implements OnModuleInit, OnModuleDestroy {
       const prefixesToTry = this.buildPrefixCandidates(s3Config.musicPrefix);
 
       for (const prefix of prefixesToTry) {
-        const listedTracks = await this.listTracksByPrefix(prefix, s3Config.bucketName);
+        const listedTracks = await this.listTracksByPrefix(
+          prefix,
+          s3Config.bucketName,
+        );
         if (listedTracks.length > 0) {
           freshTracks.push(...listedTracks);
           if (prefix !== s3Config.musicPrefix) {
@@ -142,7 +171,9 @@ export class TrackRepository implements OnModuleInit, OnModuleDestroy {
     const trimmed = (configuredPrefix ?? '').trim();
     const withoutLeadingSlash = trimmed.replace(/^\/+/, '');
     const withoutTrailingSlash = withoutLeadingSlash.replace(/\/+$/, '');
-    const normalizedWithSlash = withoutTrailingSlash ? `${withoutTrailingSlash}/` : '';
+    const normalizedWithSlash = withoutTrailingSlash
+      ? `${withoutTrailingSlash}/`
+      : '';
 
     const candidates = [
       trimmed,
@@ -155,7 +186,10 @@ export class TrackRepository implements OnModuleInit, OnModuleDestroy {
     return [...new Set(candidates.filter((c) => c !== undefined))];
   }
 
-  private async listTracksByPrefix(prefix: string, bucketName: string): Promise<Track[]> {
+  private async listTracksByPrefix(
+    prefix: string,
+    bucketName: string,
+  ): Promise<Track[]> {
     const tracks: Track[] = [];
     let continuationToken: string | undefined;
 
@@ -169,7 +203,12 @@ export class TrackRepository implements OnModuleInit, OnModuleDestroy {
       const response = await this.s3.send(command);
 
       for (const obj of response.Contents ?? []) {
-        if (obj.Key && this.isSupportedAudioKey(obj.Key) && obj.Size && obj.Size > 0) {
+        if (
+          obj.Key &&
+          this.isSupportedAudioKey(obj.Key) &&
+          obj.Size &&
+          obj.Size > 0
+        ) {
           tracks.push(this.buildTrack(obj.Key, obj.Size, obj.LastModified));
         }
       }
@@ -193,9 +232,23 @@ export class TrackRepository implements OnModuleInit, OnModuleDestroy {
       metadata.durationMs = cachedDuration;
     }
 
+    const s3Config = this.config.s3;
+    const prefix = s3Config.musicPrefix
+      ? s3Config.musicPrefix.replace(/^\/+/, '')
+      : '';
+    let relativeKey = key;
+    if (prefix && key.startsWith(prefix)) {
+      relativeKey = key.slice(prefix.length);
+    }
+    relativeKey = relativeKey.replace(/^\/+/, '');
+
+    const parts = relativeKey.split('/');
+    const playlistId = parts.length > 1 ? parts[0] : 'default';
+
     return {
       key,
       name: metadata.title ?? key.split('/').pop() ?? 'Unknown Track',
+      playlistId,
       size,
       lastModified: lastModified ?? new Date(),
       metadata,
@@ -205,7 +258,10 @@ export class TrackRepository implements OnModuleInit, OnModuleDestroy {
   private parseMetadataFromKey(key: string): TrackMetadata {
     const rawName = key.split('/').pop() ?? key;
     const baseName = rawName.replace(/\.mp3$/i, '');
-    const parts = baseName.split(' - ').map((p) => p.trim()).filter(Boolean);
+    const parts = baseName
+      .split(' - ')
+      .map((p) => p.trim())
+      .filter(Boolean);
 
     if (parts.length >= 2) {
       return {

@@ -25,9 +25,13 @@ export const S3ClientProvider: Provider = {
     if ((s3 as any).originalBucketEnv === '') {
       client.middlewareStack.add(
         (next) => async (args) => {
-          if (args.request && typeof args.request === 'object' && 'path' in args.request) {
+          if (
+            args.request &&
+            typeof args.request === 'object' &&
+            'path' in args.request
+          ) {
             const req = args.request as any;
-            
+
             // Remove the /ftp-root dummy bucket injection from the path
             if (typeof req.path === 'string') {
               req.path = req.path.replace(/^\/ftp-root(?=\/|\?|$)/, '');
@@ -42,7 +46,7 @@ export const S3ClientProvider: Provider = {
           }
           return next(args);
         },
-        { step: 'build', name: 'stripDummyBucketForFtp' }
+        { step: 'build', name: 'stripDummyBucketForFtp' },
       );
     }
 

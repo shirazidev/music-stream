@@ -1,4 +1,14 @@
 <%- include('layout', {
   pageTitle: 'Music Stream Radio',
-  body: include('partials/player', { currentTrack, previousTrack, nextTrack, trackCount, listenersCount, version }),
+  body: `
+    <div class="playlist-header">
+      <div class="playlist-selector">
+        <label for="playlistSelect" class="sr-only">Choose Playlist:</label>
+        <select id="playlistSelect" class="spotify-select" onchange="window.location.href='/?p='+this.value">
+          ${playlists.map(p => `<option value="${p}" ${p === currentPlaylist ? 'selected' : ''}>${p}</option>`).join('')}
+        </select>
+        <svg fill="currentColor" viewBox="0 0 24 24" class="select-icon"><path d="M7 10l5 5 5-5z"/></svg>
+      </div>
+    </div>
+  ` + include('partials/player', { currentTrack, previousTrack, nextTrack, trackCount, listenersCount, version, currentPlaylist }),
 }) %>

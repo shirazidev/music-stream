@@ -10,7 +10,10 @@ export interface ByteRange {
  * Returns null when the Range header is absent (full-file request).
  * Throws a RangeError when the requested range is unsatisfiable.
  */
-export function parseByteRange(rangeHeader: string | undefined, fileSize: number): ByteRange {
+export function parseByteRange(
+  rangeHeader: string | undefined,
+  fileSize: number,
+): ByteRange {
   if (!rangeHeader) {
     return {
       start: 0,
@@ -35,7 +38,9 @@ export function parseByteRange(rangeHeader: string | undefined, fileSize: number
   const end = match[2] ? parseInt(match[2], 10) : fileSize - 1;
 
   if (start >= fileSize || end >= fileSize) {
-    throw new RangeError(`Range ${start}-${end} is not satisfiable for size ${fileSize}`);
+    throw new RangeError(
+      `Range ${start}-${end} is not satisfiable for size ${fileSize}`,
+    );
   }
 
   return {

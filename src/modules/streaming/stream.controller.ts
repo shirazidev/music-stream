@@ -1,16 +1,10 @@
-import { Controller, Get, Req, Res } from '@nestjs/common';
+import { Controller, Get, Req, Res, Query } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { version } from '../../../package.json';
 import { PlaybackEngine } from '../playback/playback.engine';
 import { TrackRepository } from '../storage/track.repository';
 import { StreamService } from './stream.service';
 
-/**
- * Thin HTTP layer — one method per route, zero business logic.
- *
- * All real work is delegated to StreamService (streaming pipeline)
- * and PlaybackEngine (state queries).
- */
 @Controller()
 export class StreamController {
   constructor(
@@ -19,10 +13,22 @@ export class StreamController {
     private readonly trackRepository: TrackRepository,
   ) {}
 
+  private getPlaylist(queryP: unknown): string {
+    const playlists = this.trackRepository.getPlaylists();
+    const defaultPlay = playlists.length > 0 ? playlists[0] : 'default';
+    if (typeof queryP === 'string' && playlists.includes(queryP)) {
+      return queryP;
+    }
+    return defaultPlay;
+  }
+
   @Get('/')
-  async getHomePage(@Res() res: Response): Promise<void> {
-    const state = await this.playbackEngine.getPlaybackState();
+  async getHomePage(@Req() req: Request, @Res() res: Response): Promise<void> {
+    const p = this.getPlaylist(req.query.p);
+    const state = await this.playbackEngine.getPlaybackState(p);
     res.render('index', {
+      playlists: this.trackRepository.getPlaylists(),
+      currentPlaylist: p,
       currentTrack: state.currentTrack?.name ?? null,
       previousTrack: state.previousTrack?.name ?? null,
       nextTrack: state.nextTrack?.name ?? null,
@@ -33,27 +39,43 @@ export class StreamController {
   }
 
   @Get('/embed/player')
-  getEmbedPlayer(@Res() res: Response): void {
-    res.render('embed/player');
+  getEmbedPlayer(@Req() req: Request, @Res() res: Response): void {
+    const p = this.getPlaylist(req.query.p);
+    res.render('embed/player', {
+      playlists: this.trackRepository.getPlaylists(),
+      currentPlaylist: p,
+      currentTrack: null,
+      previousTrack: null,
+      nextTrack: null,
+      trackCount: this.trackRepository.getCount(),
+      listenersCount: this.streamService.getListenersCount(),
+      version,
+    });
   }
 
   @Get('/stream')
   async stream(@Req() req: Request, @Res() res: Response): Promise<void> {
-    await this.streamService.handleStreamRequest(req, res);
+    const p = this.getPlaylist(req.query.p);
+    await this.streamService.handleStreamRequest(req, res, p);
   }
 
   @Get('/current-track')
-  async getCurrentTrack() {
-    const state = await this.playbackEngine.getPlaybackState();
+  async getCurrentTrack(@Req() req: Request) {
+    const p = this.getPlaylist(req.query.p);
+    const state = await this.playbackEngine.getPlaybackState(p);
 
     if (!state.currentTrack) {
-      return { status: 'idle', track: null, listeners: this.streamService.getListenersCount() };
+      return {
+        status: 'idle',
+        track: null,
+        listeners: this.streamService.getListenersCount(),
+      };
     }
 
     return {
       status: 'playing',
       serverTimeMs: Date.now(),
-      startedAt: state.trackStartedAt.toISOString(),
+      startedAt: state.trackStartedAt?.toISOString(),
       elapsedMs: state.elapsedMs,
       durationMs: state.durationMs,
       progress: state.progress,
@@ -65,21 +87,26 @@ export class StreamController {
   }
 
   @Get('/playback-state')
-  async getPlaybackState() {
-    const state = await this.playbackEngine.getPlaybackState();
+  async getPlaybackState(@Req() req: Request) {
+    const p = this.getPlaylist(req.query.p);
+    const state = await this.playbackEngine.getPlaybackState(p);
 
     if (!state.currentTrack) {
-      return { status: 'idle', track: null, listeners: this.streamService.getListenersCount() };
+      return {
+        status: 'idle',
+        track: null,
+        listeners: this.streamService.getListenersCount(),
+      };
     }
 
     return {
       status: 'playing',
       serverTimeMs: Date.now(),
-      startedAt: state.trackStartedAt.toISOString(),
+      startedAt: state.trackStartedAt?.toISOString(),
       elapsedMs: state.elapsedMs,
       durationMs: state.durationMs,
       progress: state.progress,
-      streamUrl: `/stream?track=${encodeURIComponent(state.currentTrack.key)}`,
+      streamUrl: `/stream?p=${encodeURIComponent(p)}&track=${encodeURIComponent(state.currentTrack.key)}`,
       track: state.currentTrack,
       previousTrack: state.previousTrack,
       nextTrack: state.nextTrack,
