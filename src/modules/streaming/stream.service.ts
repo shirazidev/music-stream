@@ -11,7 +11,6 @@ export class StreamService {
   private readonly logger = new Logger(StreamService.name);
   private listenersCount = 0;
   private readonly listenersObservers = new Set<(count: number) => void>();
-  private readonly activeListenerSessions = new Map<string, number>();
   private lastSkipTriggerAt = 0;
 
   constructor(
@@ -30,7 +29,7 @@ export class StreamService {
     };
   }
 
-  private setListenersCount(nextValue: number): void {
+  public updateListenersCount(nextValue: number): void {
     const normalizedCount = Math.max(0, nextValue);
 
     if (normalizedCount === this.listenersCount) {
@@ -42,49 +41,6 @@ export class StreamService {
     for (const observer of this.listenersObservers) {
       observer(this.listenersCount);
     }
-  }
-
-  private resolveListenerSessionId(req: Request): string {
-    const rawClientId = req.query.clientId;
-    const clientId =
-      typeof rawClientId === 'string'
-        ? rawClientId.trim()
-        : Array.isArray(rawClientId) && typeof rawClientId[0] === 'string'
-          ? rawClientId[0].trim()
-          : '';
-
-    if (clientId) {
-      return clientId.slice(0, 128);
-    }
-
-    const ip = req.ip || req.socket.remoteAddress || 'unknown-ip';
-    const userAgent = req.get('user-agent') || 'unknown-agent';
-    return `${ip}:${userAgent}`.slice(0, 256);
-  }
-
-  private addListenerSession(sessionId: string): void {
-    const activeRequests = this.activeListenerSessions.get(sessionId) ?? 0;
-    this.activeListenerSessions.set(sessionId, activeRequests + 1);
-
-    if (activeRequests === 0) {
-      this.setListenersCount(this.activeListenerSessions.size);
-    }
-  }
-
-  private removeListenerSession(sessionId: string): void {
-    const activeRequests = this.activeListenerSessions.get(sessionId);
-
-    if (!activeRequests) {
-      return;
-    }
-
-    if (activeRequests <= 1) {
-      this.activeListenerSessions.delete(sessionId);
-    } else {
-      this.activeListenerSessions.set(sessionId, activeRequests - 1);
-    }
-
-    this.setListenersCount(this.activeListenerSessions.size);
   }
 
   private requestTrackSkip(playlistId: string): void {
@@ -117,7 +73,6 @@ export class StreamService {
     }
 
     const { key, size, metadata } = state.currentTrack;
-    const sessionId = this.resolveListenerSessionId(req);
 
     const requestedRange = req.headers.range;
     let byteRange: ByteRange | null = null;
@@ -179,17 +134,12 @@ export class StreamService {
       res.setHeader(k, String(v));
     }
 
-    req.on('close', () => {
-      this.removeListenerSession(sessionId);
-    });
-
     try {
       const s3Stream = await this.trackRepository.openStream(
         key,
         optionsStart,
         optionsEnd,
       );
-      this.addListenerSession(sessionId);
 
       s3Stream.on('error', (err) => {
         this.logger.error(

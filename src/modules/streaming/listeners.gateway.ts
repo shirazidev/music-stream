@@ -6,6 +6,7 @@ import {
 } from '@nestjs/websockets';
 import { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
+import { StreamService } from './stream.service';
 
 @WebSocketGateway({
   namespace: '/listeners',
@@ -27,6 +28,8 @@ export class ListenersGateway
   // Track active clientIds. Map from clientId to number of active sockets (tabs) open by that client.
   private activeClients = new Map<string, number>();
 
+  constructor(private readonly streamService: StreamService) {}
+
   onModuleInit(): void {
     // No-op
   }
@@ -39,6 +42,7 @@ export class ListenersGateway
     const clientId = this.getClientId(client);
     const count = this.activeClients.get(clientId) ?? 0;
     this.activeClients.set(clientId, count + 1);
+    this.streamService.updateListenersCount(this.activeClients.size);
 
     this.emitCount();
   }
@@ -53,6 +57,7 @@ export class ListenersGateway
       } else {
         this.activeClients.set(clientId, count - 1);
       }
+      this.streamService.updateListenersCount(this.activeClients.size);
     }
 
     this.emitCount();
