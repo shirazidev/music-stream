@@ -291,6 +291,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       // Return relative or absolute URL (url.href works universally and properly encodes things)
       return url.href;
+  }
 
   function getListenerClientId() {
     try {
@@ -932,4 +933,4 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   syncPlaybackState();
-}});
+});
