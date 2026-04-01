@@ -1,10 +1,22 @@
 <section class="progress-panel">
-  <div class="progress-bar">
-    <div class="progress-fill" id="progressFill" data-progress-fill style="width: 0%"></div>
+  <div class="progress-meta">
+    <span class="progress-caption" id="playbackStatus" data-playback-status>Waiting to start</span>
+    <span class="progress-caption" id="trackDuration" data-track-duration>--:--</span>
   </div>
 
+  <div class="progress-shell" aria-hidden="true">
+    <div class="progress-bar">
+      <div class="progress-fill" id="progressFill" data-progress-fill></div>
+      <div class="progress-glow"></div>
+    </div>
+  </div>
+
+  <div class="linear-visualizer" data-linear-visualizer aria-hidden="true"></div>
+
   <div class="progress-time">
-    <span id="currentTime" data-current-time>0:00</span>
-    <span id="totalTime" data-total-time>--:--</span>
+<div class="time">
+  <span id="currentTime" data-current-time>0:00</span> /
+  <span id="totalTime" data-total-time>--:--</span>
+</div>
   </div>
 </section>

@@ -282,6 +282,7 @@ export class TrackRepository implements OnModuleInit, OnModuleDestroy {
 
   private async parseDurationFromS3(key: string): Promise<number | null> {
     const s3Config = this.config.s3;
+    let stream: import('stream').Readable | null = null;
     try {
       const command = new GetObjectCommand({
         Bucket: s3Config.bucketName,
@@ -290,17 +291,23 @@ export class TrackRepository implements OnModuleInit, OnModuleDestroy {
       const response = await this.s3.send(command);
       if (!response.Body) return null;
 
+      stream = response.Body as import('stream').Readable;
+
       const { parseStream } = await import('music-metadata');
-      const meta = await parseStream(response.Body as Readable, {
+      const meta = await parseStream(stream, {
         mimeType: 'audio/mpeg',
       });
 
       return meta.format.duration
         ? Math.round(meta.format.duration * 1000)
         : null;
-    } catch {
+    } catch (error) {
       this.logger.warn(`Duration parse failed for: ${key}`);
       return null;
+    } finally {
+      if (stream) {
+        stream.destroy();
+      }
     }
   }
 
