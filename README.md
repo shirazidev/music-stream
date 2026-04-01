@@ -91,6 +91,36 @@ To apply this to your production server:
 - Test your syntax: 'sudo nginx -t'
 - Reload Nginx: 'sudo systemctl reload nginx'
 
+## PM2 Deployment
+
+To run the application in the background and automatically restart it, use PM2:
+
+1. **Install PM2 globally:**
+   ```bash
+   sudo npm install -g pm2
+   ```
+
+2. **Build the application:**
+   ```bash
+   npm run build
+   ```
+
+3. **Start the application with the configured ecosystem file:**
+   ```bash
+   pm2 start ecosystem.config.js
+   ```
+
+4. **Configure PM2 to start on boot:**
+   ```bash
+   pm2 startup
+   ```
+   *(Run the `sudo env PATH...` command that PM2 outputs)*
+
+5. **Save the current PM2 state:**
+   ```bash
+   pm2 save
+   ```
+
 ## Support
 
 Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
