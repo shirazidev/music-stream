@@ -41,6 +41,22 @@
     updateInstallUi();
   });
 
+  const splashScreen = document.getElementById('pwaSplashScreen');
+  const splashConfigKey = 'music-stream-splash-shown';
+
+  if (isStandaloneMode() && splashScreen) {
+    if (!sessionStorage.getItem(splashConfigKey)) {
+      sessionStorage.setItem(splashConfigKey, 'true');
+      splashScreen.classList.remove('hidden');
+      setTimeout(() => {
+        splashScreen.classList.add('fade-out');
+        setTimeout(() => {
+          splashScreen.classList.add('hidden');
+        }, 500);
+      }, 2000);
+    }
+  }
+
   if (installButton) {
     installButton.addEventListener('click', async () => {
       if (!deferredInstallPrompt) {
