@@ -1,9 +1,9 @@
 <section
   class="player-card"
   data-player-root
-  data-stream-url="/stream?p=<%= typeof currentPlaylist !== \'undefined\' ? currentPlaylist : \'default\' %>"
-  data-playback-state-url="/playback-state?p=<%= typeof currentPlaylist !== \'undefined\' ? currentPlaylist : \'default\' %>"
-  data-current-track-url="/current-track?p=<%= typeof currentPlaylist !== \'undefined\' ? currentPlaylist : \'default\' %>"
+  data-stream-url="/stream?p=<%= typeof currentPlaylist !== 'undefined' ? currentPlaylist : 'default' %>"
+  data-playback-state-url="/playback-state?p=<%= typeof currentPlaylist !== 'undefined' ? currentPlaylist : 'default' %>"
+  data-current-track-url="/current-track?p=<%= typeof currentPlaylist !== 'undefined' ? currentPlaylist : 'default' %>"
 >
   <%- include('header') %>
 
