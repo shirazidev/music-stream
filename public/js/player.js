@@ -932,4 +932,4 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   syncPlaybackState();
-});
+}});
