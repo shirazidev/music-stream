@@ -32,9 +32,25 @@
         <span class="app-brand-title">Music Stream</span>
       </div>
       <div class="topbar-actions">
-        <div class="haft-seen-chip" id="haftSeenChip" role="status" aria-label="Haft seen decoration">
-          <img src="/img/haft-seen.svg" alt="Haft seen" class="haft-seen-art" loading="eager" />
-        </div>
+        <% if (Array.isArray(playlists) && playlists.length > 0) { %>
+          <div class="playlist-picker" aria-label="Playlist picker">
+            <label for="playlistSelect" class="playlist-picker-label">Spring Playlists</label>
+            <select
+              id="playlistSelect"
+              class="playlist-picker-select"
+              onchange="window.location.href='/?p='+this.value"
+            >
+              <% playlists.forEach((playlist) => { %>
+                <option
+                  value="<%= playlist %>"
+                  <%= playlist === currentPlaylist ? 'selected' : '' %>
+                >
+                  <%= playlist %>
+                </option>
+              <% }) %>
+            </select>
+          </div>
+        <% } %>
         <button class="install-button hidden" id="installButton" type="button">Install App</button>
       </div>
     </header>
