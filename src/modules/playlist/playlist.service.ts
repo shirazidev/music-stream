@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Track } from '../../domain';
-import { TrackRepository } from '../storage/track.repository';
-import { ShuffleService } from './shuffle.service';
+import { Track } from '../../domain/index.js';
+import { TrackRepository } from '../storage/track.repository.js';
+import { ShuffleService } from './shuffle.service.js';
 
 interface PlaylistState {
   queue: Track[];

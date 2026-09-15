@@ -1,2 +1,2 @@
-export * from './track';
-export * from './playback-state';
+export * from './track.js';
+export * from './playback-state.js';

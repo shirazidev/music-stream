@@ -4,10 +4,10 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import { AppConfigService } from '../../common/config/app-config.service';
-import { PlaybackState, Track } from '../../domain';
-import { TrackRepository } from '../storage/track.repository';
-import { PlaylistService } from '../playlist/playlist.service';
+import { AppConfigService } from '../../common/config/app-config.service.js';
+import { PlaybackState, Track } from '../../domain/index.js';
+import { TrackRepository } from '../storage/track.repository.js';
+import { PlaylistService } from '../playlist/playlist.service.js';
 
 interface PlaybackEngineState {
   currentTrack: Track | null;

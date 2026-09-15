@@ -1,8 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { Track } from '../../domain';
-import { TrackRepository } from '../storage/track.repository';
-import { PlaylistService } from './playlist.service';
-import { ShuffleService } from './shuffle.service';
+import { Track } from '../../domain/index.js';
+import { TrackRepository } from '../storage/track.repository.js';
+import { PlaylistService } from './playlist.service.js';
+import { ShuffleService } from './shuffle.service.js';
 
 describe('PlaylistService', () => {
   let service: PlaylistService;

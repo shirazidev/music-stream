@@ -4,9 +4,9 @@ import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Readable } from 'stream';
-import { AppConfigService } from '../../common/config/app-config.service';
-import { Track } from '../../domain';
-import { S3_CLIENT } from './s3-client.provider';
+import { AppConfigService } from '../../common/config/app-config.service.js';
+import { Track } from '../../domain/index.js';
+import { S3_CLIENT } from './s3-client.provider.js';
 
 interface CachedTags {
   title: string | null;

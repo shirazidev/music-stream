@@ -107,7 +107,7 @@ To run the application in the background and automatically restart it, use PM2:
 
 3. **Start the application with the configured ecosystem file:**
    ```bash
-   pm2 start ecosystem.config.js
+   pm2 start ecosystem.config.cjs
    ```
 
 4. **Configure PM2 to start on boot:**

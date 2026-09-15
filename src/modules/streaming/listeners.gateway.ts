@@ -6,7 +6,7 @@ import {
 } from '@nestjs/websockets';
 import { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
-import { StreamService } from './stream.service';
+import { StreamService } from './stream.service.js';
 
 @WebSocketGateway({
   namespace: '/listeners',

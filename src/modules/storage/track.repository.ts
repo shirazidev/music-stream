@@ -11,11 +11,11 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { Readable } from 'stream';
-import { AppConfigService } from '../../common/config/app-config.service';
-import { Track, TrackMetadata } from '../../domain';
-import { DurationCacheService } from './duration-cache.service';
-import { MetadataService } from './metadata.service';
-import { S3_CLIENT } from './s3-client.provider';
+import { AppConfigService } from '../../common/config/app-config.service.js';
+import { Track, TrackMetadata } from '../../domain/index.js';
+import { DurationCacheService } from './duration-cache.service.js';
+import { MetadataService } from './metadata.service.js';
+import { S3_CLIENT } from './s3-client.provider.js';
 
 /**
  * Owns all read access to the track catalogue stored in S3.

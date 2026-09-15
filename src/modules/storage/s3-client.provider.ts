@@ -1,6 +1,6 @@
 import { Provider } from '@nestjs/common';
 import { S3Client } from '@aws-sdk/client-s3';
-import { AppConfigService } from '../../common/config/app-config.service';
+import { AppConfigService } from '../../common/config/app-config.service.js';
 
 export const S3_CLIENT = 'S3_CLIENT';
 

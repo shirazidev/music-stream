@@ -1,11 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { PlaybackState, Track } from '../../domain';
-import { PlaybackEngine } from '../playback/playback.engine';
-import { AppConfigService } from '../../common/config/app-config.service';
-import { MetadataService } from '../storage/metadata.service';
-import { TrackRepository } from '../storage/track.repository';
-import { StreamController } from './stream.controller';
-import { StreamService } from './stream.service';
+import { PlaybackState, Track } from '../../domain/index.js';
+import { PlaybackEngine } from '../playback/playback.engine.js';
+import { AppConfigService } from '../../common/config/app-config.service.js';
+import { MetadataService } from '../storage/metadata.service.js';
+import { TrackRepository } from '../storage/track.repository.js';
+import { StreamController } from './stream.controller.js';
+import { StreamService } from './stream.service.js';
 
 describe('StreamController', () => {
   let controller: StreamController;

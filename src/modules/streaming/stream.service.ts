@@ -1,10 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Readable } from 'stream';
 import type { Request, Response } from 'express';
-import { PlaybackEngine } from '../playback/playback.engine';
-import { TrackRepository } from '../storage/track.repository';
-import { sanitizeHeaderValue } from '../../common/utils/header.util';
-import { ByteRange, parseByteRange } from '../../common/utils/byte-range.util';
+import { PlaybackEngine } from '../playback/playback.engine.js';
+import { TrackRepository } from '../storage/track.repository.js';
+import { sanitizeHeaderValue } from '../../common/utils/header.util.js';
+import { ByteRange, parseByteRange } from '../../common/utils/byte-range.util.js';
 
 @Injectable()
 export class StreamService {

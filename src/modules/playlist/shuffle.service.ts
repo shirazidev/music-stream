@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Track } from '../../domain';
+import { Track } from '../../domain/index.js';
 
 /**
  * Pure stateless shuffle utility.

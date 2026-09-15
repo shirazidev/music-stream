@@ -1,7 +1,7 @@
 import { PassThrough } from 'stream';
-import { PlaybackEngine } from '../playback/playback.engine';
-import { TrackRepository } from '../storage/track.repository';
-import { StreamService } from './stream.service';
+import { PlaybackEngine } from '../playback/playback.engine.js';
+import { TrackRepository } from '../storage/track.repository.js';
+import { StreamService } from './stream.service.js';
 
 describe('StreamService', () => {
   const track = {

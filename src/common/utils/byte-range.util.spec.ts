@@ -1,4 +1,4 @@
-import { elapsedMsToByteOffset, parseByteRange } from './byte-range.util';
+import { elapsedMsToByteOffset, parseByteRange } from './byte-range.util.js';
 
 describe('byte-range util', () => {
   it('returns a full range when no header is present', () => {

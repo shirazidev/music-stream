@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
-import { StorageModule } from '../storage/storage.module';
-import { PlaybackModule } from '../playback/playback.module';
-import { StreamService } from './stream.service';
-import { StreamController } from './stream.controller';
-import { ListenersGateway } from './listeners.gateway';
+import { StorageModule } from '../storage/storage.module.js';
+import { PlaybackModule } from '../playback/playback.module.js';
+import { StreamService } from './stream.service.js';
+import { StreamController } from './stream.controller.js';
+import { ListenersGateway } from './listeners.gateway.js';
 
 @Module({
   imports: [StorageModule, PlaybackModule],

@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
-import { AppConfigModule } from '../../common/config/config.module';
-import { S3ClientProvider } from './s3-client.provider';
-import { DurationCacheService } from './duration-cache.service';
-import { MetadataService } from './metadata.service';
-import { TrackRepository } from './track.repository';
+import { AppConfigModule } from '../../common/config/config.module.js';
+import { S3ClientProvider } from './s3-client.provider.js';
+import { DurationCacheService } from './duration-cache.service.js';
+import { MetadataService } from './metadata.service.js';
+import { TrackRepository } from './track.repository.js';
 
 @Module({
   imports: [AppConfigModule],

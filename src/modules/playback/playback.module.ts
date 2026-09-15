@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
-import { StorageModule } from '../storage/storage.module';
-import { PlaylistModule } from '../playlist/playlist.module';
-import { PlaybackEngine } from './playback.engine';
+import { StorageModule } from '../storage/storage.module.js';
+import { PlaylistModule } from '../playlist/playlist.module.js';
+import { PlaybackEngine } from './playback.engine.js';
 
 @Module({
   imports: [StorageModule, PlaylistModule],

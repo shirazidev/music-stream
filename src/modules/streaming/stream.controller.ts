@@ -7,12 +7,14 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { version } from '../../../package.json';
-import { AppConfigService } from '../../common/config/app-config.service';
-import { PlaybackEngine } from '../playback/playback.engine';
-import { MetadataService } from '../storage/metadata.service';
-import { TrackRepository } from '../storage/track.repository';
-import { StreamService } from './stream.service';
+import pkg from '../../../package.json' with { type: 'json' };
+
+const { version } = pkg;
+import { AppConfigService } from '../../common/config/app-config.service.js';
+import { PlaybackEngine } from '../playback/playback.engine.js';
+import { MetadataService } from '../storage/metadata.service.js';
+import { TrackRepository } from '../storage/track.repository.js';
+import { StreamService } from './stream.service.js';
 
 @Controller()
 export class StreamController {

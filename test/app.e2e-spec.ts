@@ -2,10 +2,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { StreamController } from '../src/modules/streaming/stream.controller';
-import { PlaybackEngine } from '../src/modules/playback/playback.engine';
-import { TrackRepository } from '../src/modules/storage/track.repository';
-import { StreamService } from '../src/modules/streaming/stream.service';
+import { StreamController } from '../src/modules/streaming/stream.controller.js';
+import { PlaybackEngine } from '../src/modules/playback/playback.engine.js';
+import { TrackRepository } from '../src/modules/storage/track.repository.js';
+import { StreamService } from '../src/modules/streaming/stream.service.js';
 
 describe('StreamController (e2e)', () => {
   let app: INestApplication<App>;

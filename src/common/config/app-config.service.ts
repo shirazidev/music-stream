@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import dotenv from 'dotenv';
-import type { S3Config } from './s3.config';
+import type { S3Config } from './s3.config.js';
 
 dotenv.config();
 
