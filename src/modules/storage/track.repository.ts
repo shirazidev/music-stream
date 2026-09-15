@@ -14,6 +14,7 @@ import { Readable } from 'stream';
 import { AppConfigService } from '../../common/config/app-config.service';
 import { Track, TrackMetadata } from '../../domain';
 import { DurationCacheService } from './duration-cache.service';
+import { MetadataService } from './metadata.service';
 import { S3_CLIENT } from './s3-client.provider';
 
 /**
@@ -47,10 +48,12 @@ export class TrackRepository implements OnModuleInit, OnModuleDestroy {
     @Inject(S3_CLIENT) private readonly s3: S3Client,
     private readonly config: AppConfigService,
     private readonly durationCache: DurationCacheService,
+    private readonly metadataService: MetadataService,
   ) {}
 
   async onModuleInit(): Promise<void> {
     this.durationCache.load();
+    this.metadataService.load();
     await this.refresh();
     this.refreshTimer = setInterval(() => {
       this.refresh().catch((err) =>
@@ -80,6 +83,11 @@ export class TrackRepository implements OnModuleInit, OnModuleDestroy {
 
   getCount(): number {
     return this.tracks.length;
+  }
+
+  /** Load embedded tags + cover art for a track (bounded wait). */
+  ensureMetadata(track: Track): Promise<void> {
+    return this.metadataService.ensure(track);
   }
 
   /**
@@ -245,7 +253,7 @@ export class TrackRepository implements OnModuleInit, OnModuleDestroy {
     const parts = relativeKey.split('/');
     const playlistId = parts.length > 1 ? parts[0] : 'default';
 
-    return {
+    const track: Track = {
       key,
       name: metadata.title ?? key.split('/').pop() ?? 'Unknown Track',
       playlistId,
@@ -253,11 +261,13 @@ export class TrackRepository implements OnModuleInit, OnModuleDestroy {
       lastModified: lastModified ?? new Date(),
       metadata,
     };
+    this.metadataService.apply(track);
+    return track;
   }
 
   private parseMetadataFromKey(key: string): TrackMetadata {
     const rawName = key.split('/').pop() ?? key;
-    const baseName = rawName.replace(/\.mp3$/i, '');
+    const baseName = rawName.replace(/\.[a-z0-9]{2,4}$/i, '');
     const parts = baseName
       .split(' - ')
       .map((p) => p.trim())

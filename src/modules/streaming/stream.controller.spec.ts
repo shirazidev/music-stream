@@ -1,6 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { PlaybackState, Track } from '../../domain';
 import { PlaybackEngine } from '../playback/playback.engine';
+import { AppConfigService } from '../../common/config/app-config.service';
+import { MetadataService } from '../storage/metadata.service';
 import { TrackRepository } from '../storage/track.repository';
 import { StreamController } from './stream.controller';
 import { StreamService } from './stream.service';
@@ -49,6 +51,8 @@ describe('StreamController', () => {
         { provide: PlaybackEngine, useValue: playbackEngineMock },
         { provide: StreamService, useValue: streamServiceMock },
         { provide: TrackRepository, useValue: trackRepositoryMock },
+        { provide: MetadataService, useValue: { getCover: jest.fn() } },
+        { provide: AppConfigService, useValue: { crossfadeMs: 6000 } },
       ],
     }).compile();
 

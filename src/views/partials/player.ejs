@@ -1,33 +1,65 @@
+<% const playlistKey = typeof currentPlaylist !== 'undefined' && currentPlaylist ? encodeURIComponent(currentPlaylist) : 'default'; %>
 <section
-  class="player-card"
+  class="player"
   data-player-root
-  data-stream-url="/stream?p=<%= typeof currentPlaylist !== 'undefined' ? currentPlaylist : 'default' %>"
-  data-playback-state-url="/playback-state?p=<%= typeof currentPlaylist !== 'undefined' ? currentPlaylist : 'default' %>"
-  data-current-track-url="/current-track?p=<%= typeof currentPlaylist !== 'undefined' ? currentPlaylist : 'default' %>"
+  data-stream-url="/stream?p=<%= playlistKey %>"
+  data-playback-state-url="/playback-state?p=<%= playlistKey %>"
+  data-current-track-url="/current-track?p=<%= playlistKey %>"
 >
-  <%- include('header') %>
+  <div class="player-backdrop" data-cover-backdrop aria-hidden="true"></div>
 
-  <div class="player-main">
-    <%- include('track-info', { currentTrack, previousTrack, nextTrack, listenersCount }) %>
-    <%- include('progress-bar') %>
+  <%- include('header', { listenersCount }) %>
 
-    <div class="control-row">
-      <audio id="audioPlayer" data-audio-player crossorigin="anonymous"></audio>
+  <div class="player-body">
+    <div class="artwork" data-artwork aria-hidden="true">
+      <div class="artwork-halo"></div>
+      <div class="vinyl">
+        <div class="vinyl-label">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" />
+          </svg>
+          <img class="vinyl-cover" data-track-cover alt="" decoding="async" />
+        </div>
+      </div>
+    </div>
 
-      <button class="control-button primary" id="playButton" data-play-button type="button" aria-label="Play stream">
-        <span class="button-icon" data-play-icon>▶</span>
-        <span data-play-label>Play</span>
-        <span class="button-spinner hidden" data-play-spinner aria-hidden="true"></span>
-      </button>
+    <div class="player-main">
+      <%- include('track-info', { currentTrack }) %>
+      <%- include('progress-bar') %>
 
-      <button class="control-button secondary hidden" id="pauseButton" data-pause-button type="button" aria-label="Pause stream">
-        <span class="button-icon">⏸</span>
-        <span>Pause</span>
-      </button>
+      <div class="controls">
+        <%# Two decks so consecutive tracks can be crossfaded %>
+        <audio id="audioPlayer" data-audio-player crossorigin="anonymous"></audio>
+        <audio data-audio-player crossorigin="anonymous"></audio>
 
-      <div class="volume-card">
-        <label class="volume-label" for="volumeSlider">Volume</label>
-        <div class="volume-row">
+        <div class="transport">
+          <button class="play-toggle" id="playButton" data-play-button type="button" aria-label="Play stream">
+            <span class="button-icon" data-play-icon>
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l10.9-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z" /></svg>
+            </span>
+            <span class="button-spinner hidden" data-play-spinner aria-hidden="true"></span>
+            <span class="sr-only" data-play-label>Play</span>
+          </button>
+
+          <button class="play-toggle hidden" id="pauseButton" data-pause-button type="button" aria-label="Pause stream">
+            <span class="button-icon">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2" /><rect x="14" y="5" width="4" height="14" rx="1.2" /></svg>
+            </span>
+          </button>
+
+          <div class="transport-copy">
+            <span class="transport-status" id="playbackStatus" data-playback-status>Tap play to tune in</span>
+            <span class="track-transition" id="trackTransition" data-track-transition>Live sync ready</span>
+          </div>
+        </div>
+
+        <div class="volume">
+          <svg class="volume-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H3v6h3l5 4V5z" />
+            <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+            <path d="M18.5 5.5a9 9 0 0 1 0 13" />
+          </svg>
+          <label class="sr-only" for="volumeSlider">Volume</label>
           <input
             id="volumeSlider"
             data-volume-slider
@@ -43,5 +75,6 @@
     </div>
   </div>
 
+  <%- include('queue', { currentTrack, previousTrack, nextTrack }) %>
   <%- include('footer', { version }) %>
 </section>

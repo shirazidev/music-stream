@@ -7,7 +7,9 @@ import { AppConfigService } from './common/config/app-config.service';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    // instrument: ObserveInstrument,
+  });
   const config = app.get(AppConfigService);
 
   app.setBaseViewsDir(join(__dirname, 'views'));

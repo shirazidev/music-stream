@@ -1,45 +1,10 @@
-<section class="track-panel" aria-live="polite">
-  <div class="track-label-row">
-    <div style="display: flex; gap: 12px; align-items: center;">
-      <span class="track-label">
-        <span class="live-dot"></span>
-        On Air
-      </span>
-      <span class="listeners-label">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px; opacity: 0.7;">
-          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-          <circle cx="9" cy="7" r="4"></circle>
-          <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-          <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-        </svg>
-        <span id="listenersCount" data-listeners-count><%= locals.listenersCount || 0 %></span> Listening
-      </span>
-    </div>
-    <span class="track-transition" id="trackTransition" data-track-transition>Live sync ready</span>
-  </div>
-
-  <div class="track-copy">
-    <p class="track-kicker">Current track</p>
-    <h2 class="track-name" id="trackName" data-track-name><%= currentTrack || 'Loading…' %></h2>
-    <p class="track-metadata">
-      <span id="trackArtist" data-track-artist>Unknown artist</span>
-      <span class="metadata-separator">•</span>
-      <span id="trackAlbum" data-track-album>Unknown album</span>
-    </p>
-  </div>
-
-  <div class="queue-panel" aria-label="Track queue">
-    <div class="queue-item">
-      <span class="queue-label">Previous</span>
-      <span class="queue-title" data-queue-previous><%= previousTrack || 'No previous track' %></span>
-    </div>
-    <div class="queue-item queue-item-current">
-      <span class="queue-label">Now</span>
-      <span class="queue-title" data-queue-current><%= currentTrack || 'Loading…' %></span>
-    </div>
-    <div class="queue-item">
-      <span class="queue-label">Next</span>
-      <span class="queue-title" data-queue-next><%= nextTrack || 'Up next soon' %></span>
-    </div>
-  </div>
-</section>
+<div class="track-copy" aria-live="polite">
+  <p class="track-kicker">Now playing</p>
+  <h1 class="track-name" id="trackName" data-track-name><%= currentTrack || 'Loading…' %></h1>
+  <p class="track-metadata">
+    <span id="trackArtist" data-track-artist>Unknown artist</span>
+    <span class="metadata-separator hidden" data-track-album-separator aria-hidden="true"></span>
+    <span id="trackAlbum" class="hidden" data-track-album></span>
+  </p>
+  <p class="track-tags hidden" data-track-tags></p>
+</div>

@@ -9,37 +9,55 @@ function getElements() {
     return null;
   }
 
+  const q = (selector) => playerRoot.querySelector(selector);
+
   return {
     playerRoot,
-    audio: playerRoot.querySelector('[data-audio-player]'),
-    playButton: playerRoot.querySelector('[data-play-button]'),
-    playIcon: playerRoot.querySelector('[data-play-icon]'),
-    playLabel: playerRoot.querySelector('[data-play-label]'),
-    playSpinner: playerRoot.querySelector('[data-play-spinner]'),
-    pauseButton: playerRoot.querySelector('[data-pause-button]'),
-    volumeSlider: playerRoot.querySelector('[data-volume-slider]'),
-    volumeValue: playerRoot.querySelector('[data-volume-value]'),
-    trackName: playerRoot.querySelector('[data-track-name]'),
-    trackArtist: playerRoot.querySelector('[data-track-artist]'),
-    trackAlbum: playerRoot.querySelector('[data-track-album]'),
-    queuePrevious: playerRoot.querySelector('[data-queue-previous]'),
-    queueCurrent: playerRoot.querySelector('[data-queue-current]'),
-    queueNext: playerRoot.querySelector('[data-queue-next]'),
-    listenersCount: playerRoot.querySelector('[data-listeners-count]'),
-    trackTransition: playerRoot.querySelector('[data-track-transition]'),
-    playbackStatus: playerRoot.querySelector('[data-playback-status]'),
-    statusMessage: playerRoot.querySelector('[data-status-message]'),
-    connectionBadge: playerRoot.querySelector('[data-connection-badge]'),
-    connectionLabel: playerRoot.querySelector('[data-connection-label]'),
-    progressFill: playerRoot.querySelector('[data-progress-fill]'),
-    linearVisualizer: playerRoot.querySelector('[data-linear-visualizer]'),
-    currentTime: playerRoot.querySelector('[data-current-time]'),
-    totalTime: playerRoot.querySelector('[data-total-time]'),
-    trackDuration: playerRoot.querySelector('[data-track-duration]'),
+    decks: Array.from(playerRoot.querySelectorAll('[data-audio-player]')),
+    playButton: q('[data-play-button]'),
+    playIcon: q('[data-play-icon]'),
+    playLabel: q('[data-play-label]'),
+    playSpinner: q('[data-play-spinner]'),
+    pauseButton: q('[data-pause-button]'),
+    volumeSlider: q('[data-volume-slider]'),
+    volumeValue: q('[data-volume-value]'),
+    artwork: q('[data-artwork]'),
+    trackCover: q('[data-track-cover]'),
+    coverBackdrop: q('[data-cover-backdrop]'),
+    trackName: q('[data-track-name]'),
+    trackArtist: q('[data-track-artist]'),
+    trackAlbum: q('[data-track-album]'),
+    trackAlbumSeparator: q('[data-track-album-separator]'),
+    trackTags: q('[data-track-tags]'),
+    queuePrevious: q('[data-queue-previous]'),
+    queueCurrent: q('[data-queue-current]'),
+    queueNext: q('[data-queue-next]'),
+    queuePreviousCover: q('[data-queue-previous-cover]'),
+    queueCurrentCover: q('[data-queue-current-cover]'),
+    queueNextCover: q('[data-queue-next-cover]'),
+    mixBadge: q('[data-mix-badge]'),
+    mixLabel: q('[data-mix-label]'),
+    listenersCount: q('[data-listeners-count]'),
+    trackTransition: q('[data-track-transition]'),
+    playbackStatus: q('[data-playback-status]'),
+    statusMessage: q('[data-status-message]'),
+    connectionBadge: q('[data-connection-badge]'),
+    connectionLabel: q('[data-connection-label]'),
+    progressFill: q('[data-progress-fill]'),
+    linearVisualizer: q('[data-linear-visualizer]'),
+    currentTime: q('[data-current-time]'),
+    totalTime: q('[data-total-time]'),
+    trackDuration: q('[data-track-duration]'),
   };
 }
 
+const getTrackTitle = (track, fallback) =>
+  track?.metadata?.title ?? track?.name ?? fallback;
+
 function createUi(elements, progressBar) {
+  let currentCoverUrl;
+  let coverRequestId = 0;
+
   function setPlayPending(isPending, label = 'Connecting...') {
     elements.playButton.disabled = isPending;
 
@@ -70,22 +88,89 @@ function createUi(elements, progressBar) {
     }
   }
 
+  function applyCover(url) {
+    elements.artwork?.classList.toggle('has-cover', Boolean(url));
+
+    if (elements.trackCover) {
+      if (url) {
+        elements.trackCover.src = url;
+      } else {
+        elements.trackCover.removeAttribute('src');
+      }
+    }
+
+    if (elements.coverBackdrop) {
+      elements.coverBackdrop.style.backgroundImage = url ? `url("${url}")` : '';
+      elements.coverBackdrop.classList.toggle('is-visible', Boolean(url));
+    }
+  }
+
+  /** Decode the image first so the disc never flashes an empty label. */
+  function setCover(url) {
+    const nextUrl = url ?? null;
+    if (nextUrl === currentCoverUrl) {
+      return;
+    }
+
+    currentCoverUrl = nextUrl;
+    const requestId = ++coverRequestId;
+
+    if (!nextUrl) {
+      applyCover(null);
+      return;
+    }
+
+    const image = new Image();
+    image.src = nextUrl;
+    const ready = image.decode ? image.decode() : Promise.resolve();
+    ready
+      .then(() => requestId === coverRequestId && applyCover(nextUrl))
+      .catch(() => requestId === coverRequestId && applyCover(null));
+  }
+
   function setTrack(track) {
     const metadata = track?.metadata ?? {};
-    const trackTitle =
-      track?.metadata?.title ?? track?.name ?? 'No track available';
+    const trackTitle = getTrackTitle(track, 'No track available');
+
     elements.trackName.textContent = trackTitle;
     if (elements.queueCurrent) {
       elements.queueCurrent.textContent = trackTitle;
     }
     elements.trackArtist.textContent = metadata.artist ?? 'Unknown artist';
-    elements.trackAlbum.textContent = metadata.album ?? 'Unknown album';
+
+    const hasAlbum = Boolean(metadata.album);
+    elements.trackAlbum.textContent = metadata.album ?? '';
+    elements.trackAlbum.classList.toggle('hidden', !hasAlbum);
+    elements.trackAlbumSeparator?.classList.toggle('hidden', !hasAlbum);
+
+    if (elements.trackTags) {
+      const tags = [metadata.genre, metadata.year].filter(Boolean);
+      elements.trackTags.replaceChildren(
+        ...tags.map((tag) => {
+          const chip = document.createElement('span');
+          chip.className = 'track-tag';
+          chip.textContent = String(tag);
+          return chip;
+        }),
+      );
+      elements.trackTags.classList.toggle('hidden', tags.length === 0);
+    }
+
+    setCover(metadata.coverUrl);
 
     if ('mediaSession' in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: trackTitle,
-        artist: 'shirazidev radio',
+        artist: metadata.artist ?? 'shirazidev radio',
         album: metadata.album ?? 'Live Stream',
+        artwork: metadata.coverUrl
+          ? [
+              {
+                src: new URL(metadata.coverUrl, window.location.href).href,
+                sizes: '512x512',
+              },
+            ]
+          : [{ src: new URL('/icon.svg', window.location.href).href }],
       });
     }
   }
@@ -96,27 +181,59 @@ function createUi(elements, progressBar) {
     }
   }
 
+  function setQueueItem(titleElement, coverElement, track, fallback) {
+    if (titleElement) {
+      titleElement.textContent = getTrackTitle(track, fallback);
+    }
+
+    if (coverElement) {
+      const coverUrl = track?.metadata?.coverUrl;
+      if (coverUrl) {
+        if (coverElement.getAttribute('src') !== coverUrl) {
+          coverElement.src = coverUrl;
+        }
+      } else {
+        coverElement.removeAttribute('src');
+      }
+      coverElement.classList.toggle('hidden', !coverUrl);
+    }
+  }
+
   function setQueue(previousTrack, currentTrack, nextTrack) {
-    const getTitle = (track, fallback) =>
-      track?.metadata?.title ?? track?.name ?? fallback;
+    setQueueItem(
+      elements.queuePrevious,
+      elements.queuePreviousCover,
+      previousTrack,
+      'No previous track',
+    );
+    setQueueItem(
+      elements.queueCurrent,
+      elements.queueCurrentCover,
+      currentTrack,
+      'No track available',
+    );
+    setQueueItem(
+      elements.queueNext,
+      elements.queueNextCover,
+      nextTrack,
+      'Up next soon',
+    );
+  }
 
-    if (elements.queuePrevious) {
-      elements.queuePrevious.textContent = getTitle(
-        previousTrack,
-        'No previous track',
-      );
+  function setMix(crossfadeMs) {
+    if (!elements.mixBadge) {
+      return;
     }
 
-    if (elements.queueCurrent) {
-      elements.queueCurrent.textContent = getTitle(
-        currentTrack,
-        'No track available',
-      );
+    const seconds = Math.round((crossfadeMs ?? 0) / 1000);
+    elements.mixBadge.classList.toggle('hidden', seconds <= 0);
+    if (elements.mixLabel) {
+      elements.mixLabel.textContent = `Mix ${seconds}s`;
     }
+  }
 
-    if (elements.queueNext) {
-      elements.queueNext.textContent = getTitle(nextTrack, 'Up next soon');
-    }
+  function setMixing(isMixing) {
+    elements.playerRoot.classList.toggle('is-mixing', isMixing);
   }
 
   function setTrackTransition(message, isChanging = false) {
@@ -146,6 +263,8 @@ function createUi(elements, progressBar) {
     setTrack,
     setQueue,
     setListeners,
+    setMix,
+    setMixing,
     setTrackTransition,
     setPlaying,
     setLoading,
@@ -155,12 +274,19 @@ function createUi(elements, progressBar) {
 document.addEventListener('DOMContentLoaded', () => {
   const elements = getElements();
 
-  if (!elements) {
+  if (!elements || elements.decks.length === 0) {
     return;
   }
 
+  // ─── Decks ───────────────────────────────────────────────────────────────
+  // Two <audio> elements: the "active" deck is on air, the other one is
+  // either idle or fading out during a crossfade.
+  const decks = elements.decks;
+  let activeDeckIndex = 0;
+  const getActiveAudio = () => decks[activeDeckIndex];
+
   const progressBar = createProgressBar(elements);
-  const playbackSync = createPlaybackSync(elements.audio, progressBar);
+  const playbackSync = createPlaybackSync(getActiveAudio, progressBar);
   const ui = createUi(elements, progressBar);
 
   const playbackStateUrl = elements.playerRoot.dataset.playbackStateUrl;
@@ -180,7 +306,9 @@ document.addEventListener('DOMContentLoaded', () => {
   let beatRafId = null;
   let isVisualizerStarting = false;
   let audioContext = null;
-  let mediaSourceNode = null;
+  let masterGain = null;
+  const deckGains = new Map();
+  const elementFadeTimers = new Map();
   let analyserNode = null;
   let beatDataArray = null;
   let lastVisualizerFrameTime = 0;
@@ -205,6 +333,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let reconnectDelay = 3200;
   let listenersSocket = null;
   let listenersSocketRetryTimer = null;
+  let mixOutMs = 0;
+  let crossfadeCleanupTimer = null;
   const listenerSessionStorageKey = 'music-stream-listener-id';
   let visualizerBars = [];
 
@@ -232,21 +362,29 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Load saved volume
-  const savedVolume = window.localStorage.getItem('music-stream-volume');
-  let initialVolume = 75;
-  if (savedVolume !== null) {
-      const parsed = parseInt(savedVolume, 10);
-      if (!isNaN(parsed) && parsed >= 0 && parsed <= 100) {
-          initialVolume = parsed;
-      }
+  let userVolume = 0.75;
+  try {
+    const parsed = parseInt(
+      window.localStorage.getItem('music-stream-volume') ?? '',
+      10,
+    );
+    if (!isNaN(parsed) && parsed >= 0 && parsed <= 100) {
+      userVolume = parsed / 100;
+    }
+  } catch {
+    // Storage unavailable (private mode) — keep the default.
   }
+  const initialVolume = Math.round(userVolume * 100);
   elements.volumeSlider.value = initialVolume;
-  elements.audio.volume = initialVolume / 100;
   elements.volumeValue.textContent = `${initialVolume}%`;
+  elements.volumeSlider.style.setProperty('--volume', `${initialVolume}%`);
 
-  elements.audio.preload = 'auto';
-  elements.audio.playsInline = true;
-  elements.audio.setAttribute('playsinline', '');
+  for (const deck of decks) {
+    deck.preload = 'auto';
+    deck.playsInline = true;
+    deck.setAttribute('playsinline', '');
+    deck.volume = userVolume;
+  }
 
   if ('audioSession' in navigator && navigator.audioSession) {
     try {
@@ -258,6 +396,171 @@ document.addEventListener('DOMContentLoaded', () => {
 
   playbackSync.start();
   ui.setLoading(true);
+
+  // ─── Audio graph & mixing ────────────────────────────────────────────────
+
+  /**
+   * deck → deckGain ─┬→ masterGain → speakers
+   *                  └→ analyser (visualizer, unaffected by volume)
+   * Must first run inside a user gesture so the context isn't suspended.
+   */
+  function ensureAudioGraph() {
+    if (masterGain) {
+      return true;
+    }
+
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) {
+      return false;
+    }
+
+    try {
+      audioContext = new AudioCtx({ latencyHint: 'playback' });
+      masterGain = audioContext.createGain();
+      masterGain.gain.value = userVolume;
+      masterGain.connect(audioContext.destination);
+
+      for (const deck of decks) {
+        const source = audioContext.createMediaElementSource(deck);
+        const gain = audioContext.createGain();
+        gain.gain.value = deck === getActiveAudio() ? 1 : 0;
+        source.connect(gain);
+        gain.connect(masterGain);
+        deck.volume = 1;
+        deckGains.set(deck, gain);
+      }
+
+      return true;
+    } catch (error) {
+      console.warn('Web Audio unavailable, mixing uses element volume:', error);
+      masterGain = null;
+      deckGains.clear();
+      return false;
+    }
+  }
+
+  /** Equal-power curve so the mix doesn't dip in loudness halfway through. */
+  function buildFadeCurve(from, to) {
+    const steps = 64;
+    const curve = new Float32Array(steps);
+    for (let i = 0; i < steps; i++) {
+      const t = i / (steps - 1);
+      curve[i] =
+        to > from
+          ? from + (to - from) * Math.sin((t * Math.PI) / 2)
+          : to + (from - to) * Math.cos((t * Math.PI) / 2);
+    }
+    return curve;
+  }
+
+  function rampDeck(deck, target, durationSec = 0) {
+    const gain = deckGains.get(deck);
+
+    if (gain && audioContext) {
+      const now = audioContext.currentTime;
+      const from = gain.gain.value;
+      gain.gain.cancelScheduledValues(now);
+
+      if (durationSec > 0 && Math.abs(from - target) > 0.001) {
+        gain.gain.setValueCurveAtTime(
+          buildFadeCurve(from, target),
+          now,
+          durationSec,
+        );
+      } else {
+        gain.gain.setValueAtTime(target, now);
+      }
+      return;
+    }
+
+    // Fallback without Web Audio (iOS ignores this, so it just hard-cuts)
+    window.clearInterval(elementFadeTimers.get(deck));
+    const targetVolume = target * userVolume;
+
+    if (durationSec <= 0) {
+      deck.volume = targetVolume;
+      return;
+    }
+
+    const startVolume = deck.volume;
+    const startedAt = performance.now();
+    const timer = window.setInterval(() => {
+      const t = Math.min(1, (performance.now() - startedAt) / (durationSec * 1000));
+      deck.volume = startVolume + (targetVolume - startVolume) * t;
+      if (t >= 1) {
+        window.clearInterval(timer);
+      }
+    }, 50);
+    elementFadeTimers.set(deck, timer);
+  }
+
+  function stopDeck(deck) {
+    window.clearInterval(elementFadeTimers.get(deck));
+    deck.pause();
+    deck.playbackRate = 1;
+    if (deck.hasAttribute('src')) {
+      deck.removeAttribute('src');
+      deck.load(); // closes the HTTP stream
+    }
+    rampDeck(deck, 0);
+  }
+
+  /** Abort any running crossfade and leave only the active deck audible. */
+  function settleDecks() {
+    if (crossfadeCleanupTimer) {
+      window.clearTimeout(crossfadeCleanupTimer);
+      crossfadeCleanupTimer = null;
+    }
+
+    for (const deck of decks) {
+      if (deck !== getActiveAudio()) {
+        stopDeck(deck);
+      }
+    }
+
+    ui.setMixing(false);
+  }
+
+  async function crossfadeTo(streamSource, fadeMs) {
+    const outgoing = getActiveAudio();
+    const incomingIndex = (activeDeckIndex + 1) % decks.length;
+    const incoming = decks[incomingIndex];
+
+    settleDecks();
+    rampDeck(incoming, 0);
+    incoming.src = streamSource;
+    incoming.load();
+
+    // Switch before play() so buffering/error events from the new deck count
+    activeDeckIndex = incomingIndex;
+
+    try {
+      await incoming.play();
+    } catch (error) {
+      stopDeck(outgoing);
+      throw error;
+    }
+
+    const fadeSec = fadeMs / 1000;
+    ui.setMixing(true);
+    ui.setTrackTransition('Mixing into the next track…', true);
+    rampDeck(incoming, 1, fadeSec);
+    rampDeck(outgoing, 0, fadeSec);
+
+    crossfadeCleanupTimer = window.setTimeout(() => {
+      crossfadeCleanupTimer = null;
+      stopDeck(outgoing);
+      ui.setMixing(false);
+      ui.setTrackTransition('Synced to the live broadcast', false);
+    }, fadeMs + 150);
+  }
+
+  function pauseAllDecks() {
+    settleDecks();
+    getActiveAudio().pause();
+  }
+
+  // ─── Visualizer ──────────────────────────────────────────────────────────
 
   function initializeLinearVisualizer() {
     if (!elements.linearVisualizer) {
@@ -278,19 +581,18 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function buildStreamUrl(trackKey, trackToken) {
-      const url = new URL(streamUrl, window.location.href);
-      if (trackKey) {
-        url.searchParams.set('track', trackKey);
-      }
-      if (trackToken) {
-        url.searchParams.set('token', trackToken);
-      }
-      const listenerClientId = getListenerClientId();
-      if (listenerClientId) {
-        url.searchParams.set('clientId', listenerClientId);
-      }
-      // Return relative or absolute URL (url.href works universally and properly encodes things)
-      return url.href;
+    const url = new URL(streamUrl, window.location.href);
+    if (trackKey) {
+      url.searchParams.set('track', trackKey);
+    }
+    if (trackToken) {
+      url.searchParams.set('token', trackToken);
+    }
+    const listenerClientId = getListenerClientId();
+    if (listenerClientId) {
+      url.searchParams.set('clientId', listenerClientId);
+    }
+    return url.href;
   }
 
   function getListenerClientId() {
@@ -350,18 +652,18 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     docBody.classList.add('beat-reactive');
-    
+
     // Batch CSS property updates to minimize layout thrashing
     const glow = (0.15 + overall * 0.85).toFixed(3);
     const rhythmHitClamped = Math.min(Math.max(transient, 0), 1).toFixed(3);
-    
+
     docEl.style.cssText = `--beat-intensity:${overall.toFixed(3)};--beat-shift:${shiftPx.toFixed(2)}px;--beat-glow:${glow};--band-low:${low.toFixed(3)};--band-mid:${mid.toFixed(3)};--band-high:${high.toFixed(3)};--rhythm-hit:${rhythmHitClamped};`;
   }
 
   function resetBeatVars() {
     docBody.classList.remove('beat-reactive');
     docEl.style.cssText = '--beat-intensity:0;--beat-shift:0px;--beat-glow:0.2;--band-low:0;--band-mid:0;--band-high:0;--rhythm-hit:0;';
-    
+
     lastAppliedSpectrum = {
       low: -1,
       mid: -1,
@@ -435,26 +737,16 @@ document.addEventListener('DOMContentLoaded', () => {
       return true;
     }
 
-    if (!('AudioContext' in window || 'webkitAudioContext' in window)) {
+    if (!ensureAudioGraph()) {
       return false;
     }
 
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!audioContext) {
-        audioContext = new AudioCtx({ latencyHint: 'playback' });
-      }
-
-      if (!mediaSourceNode) {
-        mediaSourceNode = audioContext.createMediaElementSource(elements.audio);
-        mediaSourceNode.connect(audioContext.destination);
-      }
-
-      if (!analyserNode) {
-        analyserNode = audioContext.createAnalyser();
-        analyserNode.fftSize = visualizerLiteMode ? 128 : 256;
-        analyserNode.smoothingTimeConstant = visualizerLiteMode ? 0.9 : 0.84;
-        mediaSourceNode.connect(analyserNode);
+      analyserNode = audioContext.createAnalyser();
+      analyserNode.fftSize = visualizerLiteMode ? 128 : 256;
+      analyserNode.smoothingTimeConstant = visualizerLiteMode ? 0.9 : 0.84;
+      for (const gain of deckGains.values()) {
+        gain.connect(analyserNode);
       }
 
       beatDataArray = new Uint8Array(analyserNode.frequencyBinCount);
@@ -477,11 +769,11 @@ document.addEventListener('DOMContentLoaded', () => {
     isVisualizerStarting = true;
 
     try {
-        if (audioContext?.state === 'suspended') {
-            await audioContext.resume();
-        }
+      if (audioContext?.state === 'suspended') {
+        await audioContext.resume();
+      }
     } finally {
-        isVisualizerStarting = false;
+      isVisualizerStarting = false;
     }
 
     if (beatRafId) {
@@ -489,7 +781,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const renderBeat = (timestamp) => {
-      if (!analyserNode || !beatDataArray || elements.audio.paused) {
+      if (!analyserNode || !beatDataArray || getActiveAudio().paused) {
         beatRafId = null;
         return;
       }
@@ -564,6 +856,8 @@ document.addEventListener('DOMContentLoaded', () => {
     resetBeatVars();
   }
 
+  // ─── Connection & playback ───────────────────────────────────────────────
+
   function clearReconnectTimer() {
     if (reconnectTimer) {
       window.clearTimeout(reconnectTimer);
@@ -621,7 +915,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       const likelyStarved =
-        elements.audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA;
+        getActiveAudio().readyState < HTMLMediaElement.HAVE_FUTURE_DATA;
       if (!likelyStarved) {
         // Recovered naturally
         reconnectDelay = 3200;
@@ -631,13 +925,19 @@ document.addEventListener('DOMContentLoaded', () => {
       lastReconnectAttemptMs = now;
       // Exponential backoff, cap at 30 seconds
       reconnectDelay = Math.min(30000, reconnectDelay * 2.0);
-      
+
       beginPlayback(currentTrackKey, currentTrackToken, {
         forceReload: true,
       }).catch(() => {});
     }, reconnectDelay);
   }
 
+  /**
+   * @param {object} options
+   * @param {boolean} [options.forceReload] - Reopen the stream even if the URL is unchanged.
+   * @param {number} [options.mixMs] - Crossfade from the deck on air instead of cutting.
+   * @param {object} [options.state] - Playback state to sync once the new source is live.
+   */
   async function beginPlayback(trackKey, trackToken, options = {}) {
     if (!trackKey) {
       return;
@@ -647,23 +947,38 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    const { forceReload = false } = options;
+    const { forceReload = false, mixMs = 0, state = null } = options;
     const streamSource = buildStreamUrl(trackKey, trackToken);
     const normalizedStreamSource = new URL(streamSource, window.location.href)
       .href;
-    const shouldReloadSource =
-      forceReload || elements.audio.src !== normalizedStreamSource;
+    const shouldMix =
+      mixMs > 0 && decks.length > 1 && !getActiveAudio().paused;
 
     isStartingPlayback = true;
-    ui.setPlayPending(true, 'Connecting...');
+    if (!shouldMix) {
+      ui.setPlayPending(true, 'Connecting...');
+    }
+
+    // Build the graph inside the user gesture so the context isn't suspended
+    ensureAudioGraph();
+    if (audioContext?.state === 'suspended') {
+      audioContext.resume().catch(() => {});
+    }
 
     try {
-      if (shouldReloadSource) {
-        elements.audio.src = streamSource;
-        elements.audio.load();
+      if (shouldMix) {
+        await crossfadeTo(streamSource, mixMs);
+      } else {
+        settleDecks();
+        const audio = getActiveAudio();
+        if (forceReload || audio.src !== normalizedStreamSource) {
+          audio.src = streamSource;
+          audio.load();
+        }
+        rampDeck(audio, 1);
+        await audio.play();
       }
 
-      await elements.audio.play();
       await startBeatReactiveWallpaper();
       ui.setPlaying(true);
       ui.setStatus('Playing live stream');
@@ -677,6 +992,9 @@ document.addEventListener('DOMContentLoaded', () => {
     } finally {
       isStartingPlayback = false;
       ui.setPlayPending(false);
+      if (state) {
+        playbackSync.update(state);
+      }
     }
   }
 
@@ -692,7 +1010,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // Abort any pending fetch to avoid stale state causing flicker
       activePollController.abort();
     }
-    
+
     activePollController = new AbortController();
     const signal = activePollController.signal;
 
@@ -718,47 +1036,57 @@ document.addEventListener('DOMContentLoaded', () => {
       ui.setTrack(state.track);
       ui.setQueue(state.previousTrack, state.track, state.nextTrack);
       ui.setListeners(state.listeners);
-      playbackSync.update(state);
+      ui.setMix(state.crossfadeMs);
 
       const nextTrackToken = getTrackToken(state.track.key, state.startedAt);
       const isTrackChange =
-        currentTrackToken && currentTrackToken !== nextTrackToken;
-
-      if (isTrackChange) {
-        ui.setTrackTransition('Switching tracks…', true);
-      }
+        Boolean(currentTrackToken) && currentTrackToken !== nextTrackToken;
+      // The outgoing track's overlap decides how long this handover blends
+      const handoverMixMs = isTrackChange ? mixOutMs : 0;
+      mixOutMs = state.mixOutMs ?? 0;
 
       if (currentTrackToken !== nextTrackToken) {
         currentTrackKey = state.track.key;
         currentTrackToken = nextTrackToken;
         handoffTriggeredForTrack = false;
 
-        if (!isUserPaused) {
-          await beginPlayback(state.track.key, nextTrackToken);
+        if (isUserPaused) {
+          playbackSync.update(state);
+        } else {
+          if (isTrackChange && !handoverMixMs) {
+            ui.setTrackTransition('Switching tracks…', true);
+          }
+          // Sync runs after the new deck is live so the outgoing one isn't seeked
+          await beginPlayback(state.track.key, nextTrackToken, {
+            mixMs: handoverMixMs,
+            state,
+          });
         }
 
-        window.setTimeout(() => {
-          ui.setTrackTransition('Synced to the live broadcast', false);
-        }, 260); // CSS transition delay
+        if (!handoverMixMs) {
+          window.setTimeout(() => {
+            ui.setTrackTransition('Synced to the live broadcast', false);
+          }, 260); // CSS transition delay
+        }
       } else {
-        ui.setTrackTransition('Synced to the live broadcast', false);
+        playbackSync.update(state);
+        if (!crossfadeCleanupTimer) {
+          ui.setTrackTransition('Synced to the live broadcast', false);
+        }
       }
 
       ui.setStatus(
-        elements.audio.paused ? 'Paused locally' : 'Playing live stream',
+        getActiveAudio().paused ? 'Paused locally' : 'Playing live stream',
       );
 
-      // Smart polling: aim closer to the actual track end instead of a fixed 2s
-      const remainingMs = (state.durationMs ?? 0) - (state.elapsedMs ?? 0);
-      let nextDelay = 2000;
-      if (remainingMs > 0) {
-        if (remainingMs < 3000) {
-           nextDelay = Math.max(100, remainingMs - 200); // 200ms before it's supposed to end
-        } else {
-           nextDelay = 2500;
-        }
+      // Poll just after the server hands over to the next track
+      const untilChangeMs =
+        state.nextTrackInMs ?? (state.durationMs ?? 0) - (state.elapsedMs ?? 0);
+      let nextDelay = 2500;
+      if (untilChangeMs > 0 && untilChangeMs < 3000) {
+        nextDelay = Math.max(100, untilChangeMs + 80);
       }
-      
+
       scheduleNextPoll(nextDelay);
     } catch (error) {
       if (error.name === 'AbortError') {
@@ -777,6 +1105,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
   }
+
+  // ─── Controls ────────────────────────────────────────────────────────────
 
   elements.playButton.addEventListener('click', async () => {
     if (isStartingPlayback || elements.playButton.disabled) {
@@ -798,7 +1128,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   elements.pauseButton.addEventListener('click', () => {
     isUserPaused = true;
-    elements.audio.pause();
+    pauseAllDecks();
     stopBeatReactiveWallpaper();
     ui.setPlaying(false);
     ui.setStatus('Paused locally');
@@ -807,12 +1137,36 @@ document.addEventListener('DOMContentLoaded', () => {
 
   elements.volumeSlider.addEventListener('input', () => {
     const value = Number(elements.volumeSlider.value);
-    elements.audio.volume = value / 100;
+    userVolume = value / 100;
+
+    if (masterGain && audioContext) {
+      masterGain.gain.setTargetAtTime(userVolume, audioContext.currentTime, 0.02);
+    } else if (!crossfadeCleanupTimer) {
+      getActiveAudio().volume = userVolume;
+    }
+
     elements.volumeValue.textContent = `${value}%`;
-    window.localStorage.setItem('music-stream-volume', value);
+    elements.volumeSlider.style.setProperty('--volume', `${value}%`);
+    try {
+      window.localStorage.setItem('music-stream-volume', value);
+    } catch {
+      // Storage unavailable — volume just won't persist.
+    }
   });
 
-  elements.audio.addEventListener('playing', () => {
+  // ─── Media events (only the deck on air drives the UI) ───────────────────
+
+  function onActiveDeck(type, handler) {
+    for (const deck of decks) {
+      deck.addEventListener(type, (event) => {
+        if (event.currentTarget === getActiveAudio()) {
+          handler(event);
+        }
+      });
+    }
+  }
+
+  onActiveDeck('playing', () => {
     clearReconnectTimer();
     startBeatReactiveWallpaper().catch(() => {});
     handoffTriggeredForTrack = false;
@@ -824,23 +1178,26 @@ document.addEventListener('DOMContentLoaded', () => {
     ui.setStatus('Playing live stream');
   });
 
-  elements.audio.addEventListener('timeupdate', () => {
+  onActiveDeck('timeupdate', () => {
+    const audio = getActiveAudio();
     if (
       isUserPaused ||
-      !Number.isFinite(elements.audio.duration) ||
-      elements.audio.duration <= 0
+      !Number.isFinite(audio.duration) ||
+      audio.duration <= 0
     ) {
       return;
     }
 
-    const remainingSec = elements.audio.duration - elements.audio.currentTime;
-    if (remainingSec <= 1.2 && !handoffTriggeredForTrack) {
+    // With mixing enabled the server hands over `mixOutMs` before the end
+    const handoffSec = Math.max(1.2, mixOutMs / 1000 + 0.3);
+    const remainingSec = audio.duration - audio.currentTime;
+    if (remainingSec <= handoffSec && !handoffTriggeredForTrack) {
       handoffTriggeredForTrack = true;
       syncPlaybackState();
     }
   });
 
-  elements.audio.addEventListener('pause', () => {
+  onActiveDeck('pause', () => {
     stopBeatReactiveWallpaper();
 
     if ('mediaSession' in navigator) {
@@ -855,20 +1212,24 @@ document.addEventListener('DOMContentLoaded', () => {
     ui.setPlaying(false);
   });
 
-  elements.audio.addEventListener('waiting', () => {
+  onActiveDeck('waiting', () => {
     ui.setConnection('loading', 'Buffering');
     ui.setStatus('Buffering stream…');
     queueHardReconnect();
   });
 
-  elements.audio.addEventListener('stalled', () => {
+  onActiveDeck('stalled', () => {
     ui.setConnection('disconnected', 'Reconnecting');
     ui.setStatus('Stream stalled, reconnecting…');
     queueHardReconnect();
     scheduleNextPoll(400);
   });
 
-  elements.audio.addEventListener('error', () => {
+  onActiveDeck('error', () => {
+    // Removing a source (after a crossfade) is not a real error
+    if (!getActiveAudio().getAttribute('src')) {
+      return;
+    }
     stopBeatReactiveWallpaper();
     ui.setConnection('disconnected', 'Reconnecting');
     ui.setStatus('Playback error, reconnecting…');
@@ -876,7 +1237,7 @@ document.addEventListener('DOMContentLoaded', () => {
     scheduleNextPoll(500);
   });
 
-  elements.audio.addEventListener('ended', () => {
+  onActiveDeck('ended', () => {
     stopBeatReactiveWallpaper();
     ui.setStatus('Waiting for next live track…');
     ui.setConnection('loading', 'Transitioning');
@@ -890,7 +1251,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    if (!elements.audio.paused) {
+    if (!getActiveAudio().paused) {
       startBeatReactiveWallpaper().catch(() => {});
     }
   });
@@ -908,7 +1269,7 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       navigator.mediaSession.setActionHandler('pause', () => {
         isUserPaused = true;
-        elements.audio.pause();
+        pauseAllDecks();
       });
       navigator.mediaSession.setActionHandler('nexttrack', async () => {
         await syncPlaybackState();
@@ -924,7 +1285,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   window.addEventListener('beforeunload', () => {
     if (listenersSocketRetryTimer) {
-        window.clearTimeout(listenersSocketRetryTimer);
+      window.clearTimeout(listenersSocketRetryTimer);
     }
     if (listenersSocket) {
       listenersSocket.close();

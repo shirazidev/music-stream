@@ -1,7 +1,16 @@
-import { Controller, Get, Req, Res, Query } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  NotFoundException,
+  Param,
+  Req,
+  Res,
+} from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { version } from '../../../package.json';
+import { AppConfigService } from '../../common/config/app-config.service';
 import { PlaybackEngine } from '../playback/playback.engine';
+import { MetadataService } from '../storage/metadata.service';
 import { TrackRepository } from '../storage/track.repository';
 import { StreamService } from './stream.service';
 
@@ -11,6 +20,8 @@ export class StreamController {
     private readonly streamService: StreamService,
     private readonly playbackEngine: PlaybackEngine,
     private readonly trackRepository: TrackRepository,
+    private readonly metadataService: MetadataService,
+    private readonly config: AppConfigService,
   ) {}
 
   private getPlaylist(queryP: unknown): string {
@@ -79,6 +90,9 @@ export class StreamController {
       elapsedMs: state.elapsedMs,
       durationMs: state.durationMs,
       progress: state.progress,
+      crossfadeMs: this.config.crossfadeMs,
+      mixOutMs: state.mixOutMs ?? 0,
+      nextTrackInMs: state.nextTrackInMs ?? null,
       track: state.currentTrack,
       previousTrack: state.previousTrack,
       nextTrack: state.nextTrack,
@@ -106,12 +120,32 @@ export class StreamController {
       elapsedMs: state.elapsedMs,
       durationMs: state.durationMs,
       progress: state.progress,
+      crossfadeMs: this.config.crossfadeMs,
+      mixOutMs: state.mixOutMs ?? 0,
+      nextTrackInMs: state.nextTrackInMs ?? null,
       streamUrl: `/stream?p=${encodeURIComponent(p)}&track=${encodeURIComponent(state.currentTrack.key)}`,
       track: state.currentTrack,
       previousTrack: state.previousTrack,
       nextTrack: state.nextTrack,
       listeners: this.streamService.getListenersCount(),
     };
+  }
+
+  @Get('/covers/:id')
+  getCover(@Param('id') id: string, @Res() res: Response): void {
+    const cover = this.metadataService.getCover(id);
+    if (!cover) {
+      throw new NotFoundException();
+    }
+
+    res.sendFile(cover.filePath, {
+      // The cache lives in `.cache/`, which `send` rejects by default
+      dotfiles: 'allow',
+      headers: {
+        'Content-Type': cover.mime,
+        'Cache-Control': 'public, max-age=604800, immutable',
+      },
+    });
   }
 
   @Get('/health')

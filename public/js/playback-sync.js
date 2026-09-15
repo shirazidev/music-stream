@@ -1,4 +1,7 @@
-export function createPlaybackSync(audio, progressBar) {
+/**
+ * @param {() => HTMLAudioElement} getAudio - Returns the deck currently on air.
+ */
+export function createPlaybackSync(getAudio, progressBar) {
   let playbackState = null;
   let animationFrameId = null;
   let lastStartedAt = null;
@@ -26,6 +29,7 @@ export function createPlaybackSync(audio, progressBar) {
       return;
     }
 
+    const audio = getAudio();
     const expectedSeconds = estimateElapsedMs() / 1000;
 
     if (!Number.isFinite(expectedSeconds)) {
@@ -62,6 +66,7 @@ export function createPlaybackSync(audio, progressBar) {
 
   function render() {
     if (playbackState) {
+      const audio = getAudio();
       const elapsedMs = audio.paused
         ? estimateElapsedMs()
         : audio.currentTime * 1000;
@@ -97,6 +102,7 @@ export function createPlaybackSync(audio, progressBar) {
       Boolean(nextStartedAt) && nextStartedAt !== lastStartedAt;
 
     playbackState = state;
+    const audio = getAudio();
 
     if (
       trackInstanceChanged ||

@@ -10,6 +10,14 @@ export class AppConfigService {
     return Number(process.env.PORT ?? 3000);
   }
 
+  /** Overlap between consecutive tracks; `CROSSFADE_SECONDS=0` disables mixing */
+  get crossfadeMs(): number {
+    const seconds = Number(process.env.CROSSFADE_SECONDS ?? 6);
+    return Number.isFinite(seconds) && seconds > 0
+      ? Math.round(Math.min(seconds, 15) * 1000)
+      : 0;
+  }
+
   get s3(): S3Config {
     return {
       endpoint: process.env.S3_ENDPOINT ?? '',

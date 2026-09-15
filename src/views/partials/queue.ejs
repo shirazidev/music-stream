@@ -1,0 +1,29 @@
+<section class="queue" aria-label="Broadcast queue">
+  <ol class="queue-list">
+    <li class="queue-item">
+      <span class="queue-thumb"><img class="hidden" data-queue-previous-cover alt="" loading="lazy" /></span>
+      <span class="queue-copy">
+        <span class="queue-label">Previous</span>
+        <span class="queue-title" data-queue-previous><%= previousTrack || 'No previous track' %></span>
+      </span>
+    </li>
+    <li class="queue-item is-current">
+      <span class="queue-thumb"><img class="hidden" data-queue-current-cover alt="" loading="lazy" /></span>
+      <span class="queue-copy">
+        <span class="queue-label">
+          <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+          Now
+          <span class="queue-duration" id="trackDuration" data-track-duration>--:--</span>
+        </span>
+        <span class="queue-title" data-queue-current><%= currentTrack || 'Loading…' %></span>
+      </span>
+    </li>
+    <li class="queue-item">
+      <span class="queue-thumb"><img class="hidden" data-queue-next-cover alt="" loading="lazy" /></span>
+      <span class="queue-copy">
+        <span class="queue-label">Up next</span>
+        <span class="queue-title" data-queue-next><%= nextTrack || 'Up next soon' %></span>
+      </span>
+    </li>
+  </ol>
+</section>

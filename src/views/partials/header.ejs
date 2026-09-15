@@ -1,11 +1,31 @@
 <header class="player-header">
-  <div class="brand-copy">
-    <span class="eyebrow">Live Radio</span>
-    <h1 class="player-title">Music Stream</h1>
-  </div>
+  <span class="on-air">
+    <span class="live-dot"></span>
+    On Air
+  </span>
 
-  <div class="status-pill" id="connectionBadge" data-connection-badge>
-    <span class="status-dot"></span>
-    <span data-connection-label>Connecting</span>
+  <div class="header-meta">
+    <span class="meta-pill" title="Listeners right now">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+        <circle cx="9" cy="7" r="4"></circle>
+        <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+      </svg>
+      <span id="listenersCount" data-listeners-count><%= locals.listenersCount || 0 %></span>
+      <span>listening</span>
+    </span>
+
+    <span class="meta-pill mix-pill hidden" data-mix-badge title="Tracks blend into each other">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M16 3h5v5" /><path d="M4 20 21 3" /><path d="M21 16v5h-5" /><path d="M15 15l6 6" /><path d="M4 4l5 5" />
+      </svg>
+      <span data-mix-label>Mix</span>
+    </span>
+
+    <span class="status-pill" id="connectionBadge" data-connection-badge>
+      <span class="status-dot"></span>
+      <span data-connection-label>Connecting</span>
+    </span>
   </div>
 </header>
