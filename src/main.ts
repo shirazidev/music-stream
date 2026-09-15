@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import ejs from 'ejs';
 import { join } from 'path';
+import { fileURLToPath } from 'url';
 import { Logger } from '@nestjs/common';
 import { AppModule } from './app.module.js';
 import { AppConfigService } from './common/config/app-config.service.js';
@@ -13,7 +14,9 @@ async function bootstrap() {
   });
   const config = app.get(AppConfigService);
 
-  app.setBaseViewsDir(join(import.meta.dirname, 'views'));
+  // `new URL(..., import.meta.url)` lets Vercel's file tracer bundle the
+  // templates; `import.meta.dirname` is not statically traceable
+  app.setBaseViewsDir(fileURLToPath(new URL('./views', import.meta.url)));
   // Register the engine explicitly: Express's dynamic require('ejs') is
   // invisible to serverless bundlers, so the package gets dropped otherwise
   app.engine('ejs', ejs.renderFile);
