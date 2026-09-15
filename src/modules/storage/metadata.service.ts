@@ -27,9 +27,8 @@ interface CachedTags {
 @Injectable()
 export class MetadataService {
   private readonly logger = new Logger(MetadataService.name);
-  private readonly cacheDir = path.join(process.cwd(), '.cache');
-  private readonly coversDir = path.join(this.cacheDir, 'covers');
-  private readonly cacheFile = path.join(this.cacheDir, 'metadata.json');
+  private readonly coversDir: string;
+  private readonly cacheFile: string;
 
   /** Used when the file has no ID3v2 header (m4a, flac, ogg…) */
   private readonly defaultHeadBytes = 1024 * 1024;
@@ -45,7 +44,10 @@ export class MetadataService {
   constructor(
     @Inject(S3_CLIENT) private readonly s3: S3Client,
     private readonly config: AppConfigService,
-  ) {}
+  ) {
+    this.coversDir = path.join(config.cacheDir, 'covers');
+    this.cacheFile = path.join(config.cacheDir, 'metadata.json');
+  }
 
   load(): void {
     try {

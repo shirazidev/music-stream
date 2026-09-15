@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
+import { AppConfigService } from '../../common/config/app-config.service.js';
 
 /**
  * Lightweight persistent cache for track durations so that we never
@@ -9,8 +10,12 @@ import * as path from 'path';
 @Injectable()
 export class DurationCacheService {
   private readonly logger = new Logger(DurationCacheService.name);
-  private readonly cacheFile = path.join(process.cwd(), 'duration-cache.json');
+  private readonly cacheFile: string;
   private cache: Record<string, number> = {};
+
+  constructor(config: AppConfigService) {
+    this.cacheFile = path.join(config.cacheDir, 'duration-cache.json');
+  }
 
   load(): void {
     try {
@@ -38,6 +43,7 @@ export class DurationCacheService {
 
   private persist(): void {
     try {
+      fs.mkdirSync(path.dirname(this.cacheFile), { recursive: true });
       fs.writeFileSync(this.cacheFile, JSON.stringify(this.cache, null, 2));
     } catch {
       this.logger.warn('Could not persist duration cache');

@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import dotenv from 'dotenv';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import type { S3Config } from './s3.config.js';
 
 dotenv.config();
@@ -16,6 +18,14 @@ export class AppConfigService {
     return Number.isFinite(seconds) && seconds > 0
       ? Math.round(Math.min(seconds, 15) * 1000)
       : 0;
+  }
+
+  /** Writable cache location; serverless bundles are read-only except the temp dir */
+  get cacheDir(): string {
+    if (process.env.CACHE_DIR) return process.env.CACHE_DIR;
+    return process.env.VERCEL
+      ? join(tmpdir(), 'music-stream-cache')
+      : join(process.cwd(), '.cache');
   }
 
   get s3(): S3Config {
